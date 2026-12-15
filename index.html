@@ -1,1 +1,66 @@
+ <!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STAR VOTING</title>
+<style>
+body {
+  margin: 0;
+  background: #080d20;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+header {
+  padding: 30px;
+  color: gold;
+  font-size: 32px;
+  font-weight: bold;
+}
+main {
+  padding: 60px 20px;
+}
+h1 {
+  color: gold;
+}
+button {
+  background: gold;
+  color: black;
+  padding: 15px 25px;
+  border: none;
+  border-radius: 10px;
+  font-weight: bold;
+}
+footer {
+  padding: 30px;
+  color: #aaa;
+}
+</style>
+</head>
+<body>
+<header>★ STAR VOTING ★</header>
+<main>
+<button onclick="changeLanguage()">FR / EN</button>
+<h1 id="title">Bienvenue sur STAR VOTING</h1>
+<p id="description">La plateforme internationale de vote.</p>
+<p>Miss • Mister • Talent</p>
+<p id="status">Ouverture prochaine des votes.</p>
+</main>
+<footer>© 2026 STAR VOTING</footer>
+<script>
+let english = false;
+function changeLanguage() {
+  english = !english;
+  document.documentElement.lang = english ? "en" : "fr";
+  document.getElementById("title").textContent =
+    english ? "Welcome to STAR VOTING" : "Bienvenue sur STAR VOTING";
+  document.getElementById("description").textContent =
+    english ? "The international voting platform." : "La plateforme internationale de vote.";
+  document.getElementById("status").textContent =
+    english ? "Voting opens soon." : "Ouverture prochaine des votes.";
+}
+</script>
+</body>
+</html>
 
