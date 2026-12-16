@@ -138,6 +138,69 @@ show(page);
 }
 
 show('home');
+const svUrl = 'https://wgvonvtranzvphggwgrk.supabase.co';
+const svKey = 'sb_publishable_lP7KDAnVEf4zfpTrNJxzfA_yLDStm20';
+
+const oldShow = show;
+let svRequest = 0;
+
+show = async function(p) {
+  const request = ++svRequest;
+  oldShow(p);
+
+  if (p !== 'contests' && p !== 'candidates') return;
+
+  const content = document.getElementById('content');
+
+  function display(messages) {
+    content.replaceChildren();
+    messages.forEach(message => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.textContent = message;
+      content.appendChild(card);
+    });
+  }
+
+  display([lang === 'fr' ? 'Chargement...' : 'Loading...']);
+
+  const query = p === 'contests'
+    ? 'contests?select=name,vote_price,currency&active=eq.true'
+    : 'candidates?select=name&approved=eq.true';
+
+  try {
+    const response = await fetch(
+      svUrl + '/rest/v1/' + query,
+      { headers: { apikey: svKey } }
+    );
+
+    if (!response.ok) {
+      throw new Error('HTTP ' + response.status);
+    }
+
+    const rows = await response.json();
+
+    if (request !== svRequest) return;
+
+    if (!rows.length) {
+      display([lang === 'fr'
+        ? 'Aucune donnée publiée.'
+        : 'No published data.']);
+      return;
+    }
+
+    display(rows.map(row => p === 'contests'
+      ? row.name + ' — ' + row.vote_price + ' ' +
+        row.currency + (lang === 'fr' ? ' / vote' : ' per vote')
+      : row.name));
+
+  } catch (error) {
+    if (request !== svRequest) return;
+    display([(lang === 'fr'
+      ? 'Erreur de connexion : '
+      : 'Connection error: ') + error.message]);
+  }
+};
 </script>
 </body>
 </html>
