@@ -1,10 +1,12 @@
- <!DOCTYPE html>
+ 
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>STAR VOTING</title>
 <style>
+* { box-sizing: border-box; }
 body {
   margin: 0;
   background: #080d20;
@@ -13,54 +15,129 @@ body {
   text-align: center;
 }
 header {
-  padding: 30px;
+  padding: 25px;
   color: gold;
-  font-size: 32px;
+  font-size: 30px;
   font-weight: bold;
 }
-main {
-  padding: 60px 20px;
-}
-h1 {
-  color: gold;
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 15px;
 }
 button {
   background: gold;
-  color: black;
-  padding: 15px 25px;
+  color: #080d20;
   border: none;
+  padding: 14px 20px;
   border-radius: 10px;
   font-weight: bold;
+  cursor: pointer;
+}
+main {
+  max-width: 900px;
+  margin: auto;
+  padding: 25px 15px;
+}
+h1, h2 { color: gold; }
+.card {
+  background: #151d35;
+  border: 1px solid #796520;
+  border-radius: 15px;
+  padding: 25px;
+  margin: 15px 0;
+}
+.notice {
+  color: #ddd;
+  line-height: 1.6;
 }
 footer {
-  padding: 30px;
-  color: #aaa;
+  padding: 35px;
+  color: #999;
 }
 </style>
 </head>
 <body>
 <header>★ STAR VOTING ★</header>
+<nav>
+<button onclick="show('home')" id="navHome">Accueil</button>
+<button onclick="show('contests')" id="navContests">Concours</button>
+<button onclick="show('candidates')" id="navCandidates">Candidats</button>
+<button onclick="show('results')" id="navResults">Résultats</button>
+<button onclick="language()">FR / EN</button>
+</nav>
 <main>
-<button onclick="changeLanguage()">FR / EN</button>
-<h1 id="title">Bienvenue sur STAR VOTING</h1>
-<p id="description">La plateforme internationale de vote.</p>
-<p>Miss • Mister • Talent</p>
-<p id="status">Ouverture prochaine des votes.</p>
+<h1 id="title"></h1>
+<div id="content"></div>
 </main>
 <footer>© 2026 STAR VOTING</footer>
 <script>
-let english = false;
-function changeLanguage() {
-  english = !english;
-  document.documentElement.lang = english ? "en" : "fr";
-  document.getElementById("title").textContent =
-    english ? "Welcome to STAR VOTING" : "Bienvenue sur STAR VOTING";
-  document.getElementById("description").textContent =
-    english ? "The international voting platform." : "La plateforme internationale de vote.";
-  document.getElementById("status").textContent =
-    english ? "Voting opens soon." : "Ouverture prochaine des votes.";
+let lang = 'fr';
+let page = 'home';
+
+const translations = {
+fr: {
+nav: ['Accueil','Concours','Candidats','Résultats'],
+home: ['Bienvenue sur STAR VOTING',
+'La plateforme internationale de vote.',
+'Miss • Mister • Talent',
+'Les votes ouvriront prochainement.'],
+contests: ['Nos concours',
+'Miss International',
+'Mister International',
+'Talent Show',
+'Catégories prévues — inscriptions non ouvertes.'],
+candidates: ['Les candidats',
+'Aucun candidat publié actuellement.'],
+results: ['Résultats',
+'Aucun résultat disponible actuellement.']
+},
+en: {
+nav: ['Home','Contests','Candidates','Results'],
+home: ['Welcome to STAR VOTING',
+'The international voting platform.',
+'Miss • Mister • Talent',
+'Voting will open soon.'],
+contests: ['Our contests',
+'Miss International',
+'Mister International',
+'Talent Show',
+'Planned categories — registration not open.'],
+candidates: ['Candidates',
+'No candidates published yet.'],
+results: ['Results',
+'No results available yet.']
 }
+};
+
+function show(p) {
+page = p;
+const data = translations[lang][p];
+document.getElementById('title').textContent = data[0];
+const content = document.getElementById('content');
+content.replaceChildren();
+data.slice(1).forEach(message => {
+const card = document.createElement('div');
+card.className = 'card';
+card.textContent = message;
+content.appendChild(card);
+});
+}
+
+function language() {
+lang = lang === 'fr' ? 'en' : 'fr';
+document.documentElement.lang = lang;
+['navHome','navContests','navCandidates','navResults']
+.forEach((id,i) => {
+document.getElementById(id).textContent =
+translations[lang].nav[i];
+});
+show(page);
+}
+
+show('home');
 </script>
 </body>
 </html>
-
