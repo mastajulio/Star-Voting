@@ -76,7 +76,13 @@ module.exports = async function (req, res) {
     );
 
     if (!contestResponse.ok) {
-      throw new Error('Contest lookup failed');
+  const details = await contestResponse.text();
+  console.error(
+    'Supabase contest error:',
+    contestResponse.status,
+    details
+  );
+  throw new Error('Contest lookup failed');
     }
 
     const contests = await contestResponse.json();
