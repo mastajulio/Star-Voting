@@ -52,7 +52,10 @@ module.exports = async function (req, res) {
     );
 
     if (!candidateResponse.ok) {
-      throw new Error('Candidate lookup failed');
+  const details = await candidateResponse.text();
+  console.error('Supabase candidate error:',
+    candidateResponse.status, details);
+  throw new Error('Candidate lookup failed');
     }
 
     const candidates = await candidateResponse.json();
