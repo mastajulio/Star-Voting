@@ -260,6 +260,18 @@ show = async function(p) {
       : 'Connection error: ') + error.message]);
   }
 };
+ let refreshingResults = false;
+
+setInterval(async () => {
+  if (page !== 'results' || document.hidden || refreshingResults) return;
+
+  refreshingResults = true;
+  try {
+    await show('results');
+  } finally {
+    refreshingResults = false;
+  }
+}, 5000);
 </script>
 </body>
 </html>
