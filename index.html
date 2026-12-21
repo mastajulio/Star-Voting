@@ -148,7 +148,7 @@ show = async function(p) {
   const request = ++svRequest;
   oldShow(p);
 
-  if (p !== 'contests' && p !== 'candidates') return;
+  if (p !== 'contests' && p !== 'candidates' && p !== 'results') return;
 
   const content = document.getElementById('content');
 
@@ -165,9 +165,10 @@ show = async function(p) {
   display([lang === 'fr' ? 'Chargement...' : 'Loading...']);
 
   const query = p === 'contests'
-    ? 'contests?select=name,vote_price,currency&active=eq.true'
-    : 'candidates?select=id,name&approved=eq.true';
-
+  ? 'contests?select=name,vote_price,currency&active=eq.true'
+  : p === 'results'
+  ? 'vote_results?select=name,total_votes&order=total_votes.desc'
+  : 'candidates?select=id,name&approved=eq.true';
   try {
     const response = await fetch(
       svUrl + '/rest/v1/' + query,
@@ -195,7 +196,10 @@ show = async function(p) {
       const card = document.createElement('div');
       card.className = 'card';
 
-      if (p === 'contests') {
+      if (p === 'results') {
+  card.textContent = row.name + ' - ' +
+    row.total_votes + ' votes';
+} else if (p === 'contests') { 
         card.textContent = row.name + ' - ' +
           row.vote_price + ' ' + row.currency +
           (lang === 'fr' ? ' / vote' : ' per vote');
