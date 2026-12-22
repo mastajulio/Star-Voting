@@ -132,9 +132,8 @@ module.exports = async function (req, res) {
       'success_url':
         'https://star-voting-two.vercel.app/?payment=success',
       'cancel_url':
-        'https://star-voting-two.vercel.app/?payment=cancel',
-      'integration_identifier':
-        'star-voting-test-kxmrpqaz'
+        'https://star-voting-two.vercel.app/?payment=cancel'
+      
     });
 
     const response = await fetch(
