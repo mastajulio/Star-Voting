@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STAR VOTING - ADMIN</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+* { box-sizing: border-box; }
+body {
+  background: #080d20;
+  color: white;
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 20px;
+  text-align: center;
+}
+h1, h2 { color: gold; }
+.panel {
+  background: #151d35;
+  border: 1px solid #796520;
+  border-radius: 15px;
+  padding: 20px;
+  max-width: 600px;
+  margin: 20px auto;
+}
+input, button {
+  width: 100%;
+  padding: 14px;
+  margin: 8px 0;
+  border-radius: 8px;
+  font-size: 16px;
+}
+input {
+  border: 1px solid #aaa;
+}
+button {
+  background: gold;
+  color: #080d20;
+  border: none;
+  font-weight: bold;
+  cursor: pointer;
+}
+a { color: gold; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<h1>★ STAR VOTING ★</h1>
+<h2>Administration</h2>
+
+<div id="login" class="panel">
+  <h2>Connexion ADMIN</h2>
+  <form id="loginForm">
+    <input id="email" type="email"
+      placeholder="Adresse email"
+      autocomplete="username" required>
+    <input id="password" type="password"
+      placeholder="Mot de passe"
+      autocomplete="current-password" required>
+    <button type="submit">Se connecter</button>
+  </form>
+</div>
+
+<div id="dashboard" class="panel" hidden>
+  <h2>Bienvenue Administrateur</h2>
+  <p>Connexion administrateur vérifiée.</p>
+  <p id="stats"></p>
+  <button id="logout">Déconnexion</button>
+</div>
+
+<p id="message" role="status"></p>
+<a href="/">Retour à STAR VOTING</a>
+
+<script>
+const db = supabase.createClient(
+  'https://wgvonvtranzvphggwgrk.supabase.co',
+  'sb_publishable_1P7KDAnVEf4zfpTrNJxzfA_yLDStm20'
+);
+
+const login = document.getElementById('login');
+const dashboard = document.getElementById('dashboard');
+const message = document.getElementById('message');
+const stats = document.getElementById('stats');
+
+async function verifyAdmin(user) {
+  dashboard.hidden = true;
+  stats.textContent = '';
+
+  if (!user) {
+    login.hidden = false;
+    return;
+  }
+
+  const { data, error } = await db
+    .from('admin_users')
+    .select('user_id')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (error || !data) {
+    await db.auth.signOut();
+    login.hidden = false;
+    message.textContent = 'Accès administrateur refusé.';
+    return;
+  }
+
+  login.hidden = true;
+  dashboard.hidden = false;
+  message.textContent = '';
+
+  const contests = await db
+    .from('contests')
+    .select('*', { count: 'exact', head: true });
+
+  const candidates = await db
+    .from('candidates')
+    .select('*', { count: 'exact', head: true });
+
+  if (contests.error || candidates.error) {
+    stats.textContent = 'Statistiques indisponibles.';
+    return;
+  }
+
+  stats.textContent =
+    'Concours : ' + contests.count +
+    ' | Candidats : ' + candidates.count;
+}
+
+document.getElementById('loginForm')
+.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  message.textContent = 'Connexion en cours...';
+
+  const { data, error } =
+    await db.auth.signInWithPassword({
+      email: document.getElementById('email').value,
+      password: document.getElementById('password').value
+    });
+
+  document.getElementById('password').value = '';
+
+  if (error) {
+    message.textContent = 'Connexion impossible : ' + error.message;
+    return;
+  }
+
+  await verifyAdmin(data.user);
+});
+
+document.getElementById('logout')
+.addEventListener('click', async () => {
+  const { error } = await db.auth.signOut();
+  if (error) {
+    message.textContent = 'Déconnexion impossible.';
+    return;
+  }
+  dashboard.hidden = true;
+  login.hidden = false;
+  stats.textContent = '';
+  message.textContent = 'Vous êtes déconnecté.';
+});
+
+async function init() {
+  const { data } = await db.auth.getUser();
+  await verifyAdmin(data.user);
+}
+
+init();
+</script>
+</body>
+</html>
