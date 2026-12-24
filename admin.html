@@ -1,26 +1,475 @@
 <!DOCTYPE html>
-<html lang="fr" translate="no"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="google" content="notranslate"><title>STAR VOTING - ADMIN</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><style>
-*{box-sizing:border-box}body{background:#080d20;color:white;font:16px Arial,sans-serif;margin:0;padding:20px}h1,h2,h3,a{color:gold}h1,header{text-align:center}.panel,article{background:#151d35;border:1px solid #796520;border-radius:15px;padding:18px;margin:16px auto;max-width:800px}input,select,textarea,button{width:100%;padding:12px;margin:8px 0;border-radius:8px;font:inherit}button{background:gold;color:#080d20;border:0;font-weight:bold;cursor:pointer}button:disabled{opacity:.5}label{display:block}[hidden]{display:none!important}#message{white-space:pre-wrap;overflow-wrap:anywhere;position:sticky;top:0;background:#080d20;z-index:2}article{overflow-wrap:anywhere}</style></head><body><header><h1>★ STAR VOTING ★</h1><h2>Administration</h2></header>
-<section id="login" class="panel"><form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required></label><label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label><button>Se connecter</button></form></section>
-<p id="message" role="status"></p><main id="dashboard" hidden><section class="panel"><h2>Bienvenue Administrateur</h2><p id="stats"></p><button id="refresh">Actualiser</button><button id="logout">Déconnexion</button></section><section class="panel"><h2>Créer un concours</h2><form id="createForm"></form><h2>Concours</h2><div id="contests"></div></section><section class="panel"><h2>Ajouter un candidat</h2><form id="candidateForm"><label>Concours<select id="contest" required></select></label><label>Nom<input id="name" required maxlength="200"></label><label>Adresse HTTPS de la photo (facultatif)<input id="photo" type="url"></label><button>Ajouter pour approbation</button></form><h2>Candidats</h2><div id="candidates"></div></section><section class="panel"><h2>Résultats</h2><div id="results"></div></section></main><a href="/">Retour à STAR VOTING</a>
+<html lang="fr" translate="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
+  <title>STAR VOTING - ADMIN</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{color-scheme:dark;--bg:#080d20;--panel:#151d35;--gold:#ffd43b;--border:#796520;--muted:#c1c8d9}
+    *{box-sizing:border-box}
+    body{background:var(--bg);color:white;font:16px/1.5 Arial,sans-serif;margin:0;padding:16px}
+    h1,h2,h3,a{color:var(--gold)}
+    h1,h2,h3{line-height:1.25;margin:0 0 14px}
+    header{text-align:center;padding:12px 0}
+    .panel{background:var(--panel);border:1px solid var(--border);border-radius:15px;padding:18px;margin:16px auto;max-width:800px}
+    article{background:#0e162c;border:1px solid #4a4f65;border-radius:12px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+    label{display:block;margin:10px 0;font-weight:bold}
+    input,select,textarea,button{width:100%;min-width:0;padding:12px;margin:6px 0;border-radius:8px;font:inherit}
+    input,select,textarea{background:#fff;color:#080d20;border:1px solid #aeb6c8}
+    textarea{min-height:90px;resize:vertical}
+    button{background:var(--gold);color:#080d20;border:0;font-weight:bold;cursor:pointer}
+    button.secondary{background:#27334f;color:#fff;border:1px solid #65728c}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #68b8ff;outline-offset:2px}
+    [hidden]{display:none!important}
+    #message{position:sticky;top:0;z-index:3;max-width:800px;margin:0 auto;white-space:pre-wrap;overflow-wrap:anywhere}
+    #message:not(:empty){padding:12px;border-radius:8px;background:#202d49;border:1px solid #526585}
+    #message.error{border-color:#fca5a5;color:#fecaca}
+    #message.success{border-color:#85d89e;color:#a7f3c0}
+    .muted,.hint{color:var(--muted);font-size:14px;font-weight:normal}
+    .badge{display:inline-block;border:1px solid #687589;border-radius:999px;padding:3px 10px;margin:0 0 8px;color:#d9dfeb;font-weight:bold;font-size:14px}
+    .badge.on{color:#a7f3c0;border-color:#54a66c}
+    .badge.off{color:#fce7a0;border-color:#997c32}
+    .photo{width:112px;height:112px;object-fit:cover;border:1px solid #65728c;border-radius:10px;display:block;margin:0 0 12px}
+    details{border-top:1px solid #414b63;margin-top:12px;padding-top:12px}
+    summary{cursor:pointer;color:var(--gold);font-weight:bold}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}
+    nav a{font-size:14px;border:1px solid var(--border);padding:7px 10px;border-radius:8px;text-decoration:none}
+    .count{font-size:18px;font-weight:bold}
+    footer{text-align:center;padding:16px}
+    @media(max-width:480px){body{padding:12px}.panel{padding:14px}.row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>★ STAR VOTING ★</h1>
+  <h2>Administration</h2>
+  <nav id="nav" hidden>
+    <a href="#concours">Concours</a><a href="#gestion-candidats">Candidats</a><a href="#resultats">Résultats</a>
+  </nav>
+</header>
+<p id="message" role="status" aria-live="polite"></p>
+<section id="login" class="panel">
+  <h2>Connexion administrateur</h2>
+  <form id="loginForm">
+    <label>Email<input id="email" type="email" autocomplete="username" required></label>
+    <label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label>
+    <button id="loginButton" disabled>Se connecter</button>
+  </form>
+</section>
+<main id="dashboard" hidden>
+  <section class="panel">
+    <h2>Bienvenue Administrateur</h2>
+    <p id="stats"></p>
+    <div class="row"><button id="refresh">Actualiser</button><button class="secondary" id="logout">Déconnexion</button></div>
+  </section>
+  <section class="panel" id="concours">
+    <h2>Créer un concours</h2>
+    <form id="createForm"></form>
+    <h2>Concours existants</h2>
+    <div id="contests"></div>
+  </section>
+  <section class="panel" id="gestion-candidats">
+    <h2>Ajouter un candidat</h2>
+    <form id="candidateForm">
+      <label>Concours<select id="contest" required></select></label>
+      <label>Nom<input id="name" required maxlength="200"></label>
+      <div id="createPhoto"></div>
+      <button id="addCandidate">Ajouter pour approbation</button>
+    </form>
+    <h2>Candidats</h2>
+    <label>Filtrer par concours<select id="filterContest"><option value="">Tous les concours</option></select></label>
+    <label>Statut<select id="filterStatus"><option value="">Tous les statuts</option><option value="approved">Approuvés</option><option value="pending">En attente / retirés</option></select></label>
+    <label>Rechercher<input id="searchCandidate" type="search" placeholder="Nom du candidat"></label>
+    <p id="candidateCount" class="muted"></p>
+    <div id="candidates"></div>
+  </section>
+  <section class="panel" id="resultats">
+    <h2>Résultats</h2>
+    <div id="results"></div>
+  </section>
+</main>
+<footer><a href="/">Retour à STAR VOTING</a></footer>
 <script>
-const db=supabase.createClient('https://wgvonvtranzvphggwgrk.supabase.co','sb_publishable_lP7KDAnVEf4zfpTrNJxzfA_yLDStm20');
-const $=id=>document.getElementById(id);const msg=s=>$('message').textContent=s;let authorized=false,busy=false;
-function reset(){authorized=false;$('dashboard').hidden=true;$('login').hidden=false;for(const id of ['contests','candidates','results','contest','stats'])$(id).replaceChildren();$('createForm').reset();$('candidateForm').reset();}
-function check(r){if(r.error)throw r.error;return r.data;}
-function el(tag,text,parent){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;}
-async function action(fn){if(!authorized||busy)return;busy=true;try{await fn();msg('Modification enregistrée.');try{await load();}catch(e){msg('Modification enregistrée, mais actualisation impossible : '+e.message);}}catch(e){msg('Erreur : '+e.message);}finally{busy=false;}}
-function btn(parent,text,fn){const b=el('button',text,parent);b.type='button';b.onclick=async()=>{b.disabled=true;try{await action(fn);}finally{b.disabled=false;}};}
-function field(form,label,name,value,type='text'){const l=el('label',label,form);const n=el(type==='textarea'?'textarea':'input','',l);if(type!=='textarea')n.type=type;n.name=name;n.value=value??'';return n;}
-function contestForm(form,x){const name=field(form,'Nom du concours','name',x?.name);name.required=true;name.maxLength=200;const desc=field(form,'Description','description',x?.description,'textarea');const price=field(form,'Prix par vote (USD)','price',x?.vote_price??'1.00','number');price.required=true;price.min='0.50';price.max='999999.99';price.step='0.01';el('p','Devise : USD',form);const b=el('button',x?'Enregistrer les modifications':'Créer le concours (fermé)',form);form.onsubmit=async e=>{e.preventDefault();if(!authorized||busy)return;const n=name.value.trim(),v=price.value; if(!n||!/^\d+(\.\d{1,2})?$/.test(v)||Number(v)<0.5||Number(v)>999999.99){msg('Nom et prix valide obligatoires (0,50 à 999999,99 USD).');return;}if(x&&Number(v)!==Number(x.vote_price)&&!confirm('Confirmer le nouveau prix ? Les sessions de paiement déjà ouvertes peuvent conserver leur ancien tarif.'))return;b.disabled=true;try{await action(async()=>{const payload={name:n,description:desc.value.trim(),vote_price:Number(v),currency:'USD'};if(x){check(await db.from('contests').update(payload).eq('id',x.id).select('id').single());}else{check(await db.from('contests').insert({...payload,active:false}).select('id').single());form.reset();}});}finally{b.disabled=false;}};}
+'use strict';
+
+// La clé ci-dessous est la clé publique/publishable de Supabase.
+// Ne jamais mettre de clé secrète, Stripe ou service_role dans cette page.
+const db = supabase.createClient(
+  'https://wgvonvtranzvphggwgrk.supabase.co',
+  'sb_publishable_lP7KDAnVEf4zfpTrNJxzfA_yLDStm20'
+);
+const PHOTO_BUCKET = 'star-voting-candidate-photos';
+const MAX_PHOTO = 5 * 1024 * 1024;
+const IMAGE_TYPES = {
+  'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp'
+};
+const $ = id => document.getElementById(id);
+let authorized = false, adminId = null, busy = false, generation = 0;
+let contests = [], candidates = [];
+
+function msg(s, kind = '') {
+  $('message').textContent = s;
+  $('message').className = kind;
+}
+function check(r) {
+  if (r.error) throw r.error;
+  return r.data;
+}
+function el(tag, text, parent) {
+  const node = document.createElement(tag);
+  if (text !== null && text !== undefined) node.textContent = text;
+  if (parent) parent.append(node);
+  return node;
+}
+function field(form, label, name, value, type = 'text') {
+  const l = el('label', label, form);
+  const n = el(type === 'textarea' ? 'textarea' : 'input', '', l);
+  if (type !== 'textarea') n.type = type;
+  n.name = name;
+  n.value = value ?? '';
+  return n;
+}
+function button(parent, text, fn, secondary = false) {
+  const b = el('button', text, parent);
+  b.type = 'button';
+  if (secondary) b.className = 'secondary';
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await action(fn); } finally { b.disabled = false; }
+  };
+  return b;
+}
+function reset() {
+  generation++;
+  authorized = false;
+  adminId = null;
+  contests = [];
+  candidates = [];
+  $('dashboard').hidden = true;
+  $('nav').hidden = true;
+  $('login').hidden = false;
+  for (const id of ['contests','candidates','results','contest','stats','candidateCount']) {
+    $(id).replaceChildren();
+  }
+  $('filterContest').replaceChildren(new Option('Tous les concours', ''));
+  $('filterStatus').value = '';
+  $('searchCandidate').value = '';
+  $('createForm').reset();
+  $('candidateForm').reset();
+}
+async function action(fn) {
+  if (!authorized || busy) return;
+  const currentGeneration = generation;
+  busy = true;
+  try {
+    const result = await fn();
+    if (!authorized || generation !== currentGeneration || result === false) return;
+    msg('Modification enregistrée.', 'success');
+    try { await load(); }
+    catch (e) { msg('Modification enregistrée, mais actualisation impossible : ' + e.message, 'error'); }
+  } catch (e) {
+    if (generation === currentGeneration) msg('Erreur : ' + (e.message || String(e)), 'error');
+  } finally {
+    busy = false;
+  }
+}
+function safePhotoURL(value) {
+  const text = String(value || '').trim();
+  if (!text) return null;
+  let url;
+  try { url = new URL(text); } catch { throw Error('Adresse de photo invalide.'); }
+  if (url.protocol !== 'https:' || url.username || url.password) throw Error('Utilisez une adresse HTTPS valide.');
+  return url.href;
+}
+function renderPhoto(parent, value, name) {
+  if (!value) return;
+  let url;
+  try { url = safePhotoURL(value); } catch { return; }
+  const img = el('img', null, parent);
+  img.className = 'photo';
+  img.alt = 'Photo de ' + name;
+  img.loading = 'lazy';
+  img.referrerPolicy = 'no-referrer';
+  img.onerror = () => {
+    img.replaceWith(el('p', 'Photo indisponible.', null));
+  };
+  img.src = url;
+}
+
+// Un fichier sélectionné est prioritaire sur l'adresse HTTPS.
+// Le champ URL peut être vidé pour retirer la photo de la fiche.
+function photoFields(parent, existing = '') {
+  const url = field(parent, 'Adresse HTTPS de la photo (facultative)', 'photo_url', existing, 'url');
+  const l = el('label', 'Ou choisir une photo depuis votre téléphone', parent);
+  const file = el('input', null, l);
+  file.type = 'file';
+  file.accept = 'image/jpeg,image/png,image/webp';
+  el('p', 'JPG, PNG ou WebP, 5 Mo maximum. Une photo importée est publique via son lien, même avant l’approbation du candidat.', parent).className = 'hint';
+  file.onchange = () => {
+    if (!file.files.length) return;
+    try { validatePhoto(file.files[0]); }
+    catch (e) { file.value = ''; msg(e.message, 'error'); }
+  };
+  return { url, file };
+}
+function validatePhoto(file) {
+  if (!file || !Object.hasOwn(IMAGE_TYPES, file.type)) throw Error('Choisissez une photo JPG, PNG ou WebP.');
+  if (file.size <= 0 || file.size > MAX_PHOTO) throw Error('La photo doit faire au maximum 5 Mo.');
+}
+async function resolvePhoto(fields) {
+  const file = fields.file.files[0];
+  if (!file) return safePhotoURL(fields.url.value);
+  validatePhoto(file);
+  if (!authorized || !adminId) throw Error('Connexion administrateur nécessaire.');
+  const path = adminId + '/' + crypto.randomUUID() + '.' + IMAGE_TYPES[file.type];
+  const r = await db.storage.from(PHOTO_BUCKET).upload(path, file, {
+    contentType: file.type, cacheControl: '3600', upsert: false
+  });
+  if (r.error) throw Error('Importation impossible. Vérifiez la configuration Supabase Storage. ' + r.error.message);
+  return safePhotoURL(db.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl);
+}
+
+function contestForm(form, x) {
+  const name = field(form, 'Nom du concours', 'name', x?.name);
+  name.required = true;
+  name.maxLength = 200;
+  const desc = field(form, 'Description', 'description', x?.description, 'textarea');
+  const price = field(form, 'Prix par vote (USD)', 'price', x?.vote_price ?? '1.00', 'number');
+  price.required = true;
+  price.min = '0.50';
+  price.max = '999999.99';
+  price.step = '0.01';
+  el('p', 'Devise : USD', form).className = 'hint';
+  const b = el('button', x ? 'Enregistrer les modifications' : 'Créer le concours (fermé)', form);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!authorized || busy) return;
+    const n = name.value.trim(), v = price.value;
+    if (!n || !/^\d+(\.\d{1,2})?$/.test(v) || Number(v) < 0.5 || Number(v) > 999999.99) {
+      msg('Nom et prix valide obligatoires (0,50 à 999999,99 USD).', 'error'); return;
+    }
+    if (x && Number(v) !== Number(x.vote_price) &&
+      !confirm('Confirmer le nouveau prix ? Les sessions de paiement déjà ouvertes peuvent conserver leur ancien tarif.')) return;
+    b.disabled = true;
+    try {
+      await action(async () => {
+        const payload = {name:n, description:desc.value.trim(), vote_price:Number(v), currency:'USD'};
+        if (x) check(await db.from('contests').update(payload).eq('id',x.id).select('id').single());
+        else {
+          check(await db.from('contests').insert({...payload, active:false}).select('id').single());
+          form.reset();
+        }
+      });
+    } finally { b.disabled = false; }
+  };
+}
 contestForm($('createForm'));
-async function load(){if(!authorized)return;const [a,b,c]=await Promise.all([db.from('contests').select('id,name,description,vote_price,currency,active'),db.from('candidates').select('id,contest_id,name,photo_url,approved'),db.from('vote_results').select('candidate_id,contest_id,name,total_votes')]);const contests=check(a),candidates=check(b);if(!authorized)return;for(const id of ['contests','candidates','results','contest'])$(id).replaceChildren();$('stats').textContent=`Concours : ${contests.length} | Candidats : ${candidates.length}`;
-for(const x of contests){const opt=el('option',x.name,$('contest'));opt.value=x.id;const p=el('article','',$('contests'));el('h3',x.name,p);el('p',x.description||'',p);el('p',`${x.vote_price} ${x.currency} / vote`,p);el('p',x.active?'Ouvert':'Fermé',p);btn(p,x.active?'Fermer le concours':'Ouvrir le concours',async()=>{if(!confirm('Confirmer le changement de statut ?'))throw Error('Action annulée');check(await db.from('contests').update({active:!x.active}).eq('id',x.id).select('id').single());});if(String(x.currency).toLowerCase()==='usd'){const d=el('details','',p);el('summary','Modifier le concours',d);contestForm(el('form','',d),x);}else el('p','Modification du tarif indisponible pour cette devise.',p);}
-for(const x of candidates){const p=el('article','',$('candidates'));el('h3',x.name,p);el('p',contests.find(t=>t.id===x.contest_id)?.name||'Concours inconnu',p);el('p',x.approved?'Approuvé':'En attente',p);btn(p,x.approved?'Retirer l’approbation':'Approuver',async()=>{check(await db.from('candidates').update({approved:!x.approved}).eq('id',x.id).select('id').single());});}
-if(c.error)el('p','Résultats indisponibles : '+c.error.message,$('results'));else for(const x of c.data)el('p',`${x.name} : ${x.total_votes} votes`,$('results'));}
-async function verify(user){reset();if(!user)return;const r=await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();if(r.error||!r.data){await db.auth.signOut();msg('Accès administrateur refusé.');return;}authorized=true;$('login').hidden=true;$('dashboard').hidden=false;await load();}
-$('loginForm').onsubmit=async e=>{e.preventDefault();try{const r=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});$('password').value='';check(r);await verify(r.data.user);}catch(e){msg(e.message);}};
-$('logout').onclick=async()=>{const r=await db.auth.signOut();if(r.error){msg(r.error.message);return;}reset();msg('Vous êtes déconnecté.');};$('refresh').onclick=()=>load().catch(e=>msg(e.message));
-$('candidateForm').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const button=form.querySelector('button');button.disabled=true;try{await action(async()=>{const photo=$('photo').value.trim();if(photo&&new URL(photo).protocol!=='https:')throw Error('Utilisez une adresse HTTPS.');const name=$('name').value.trim();if(!name)throw Error('Nom obligatoire.');check(await db.from('candidates').insert({contest_id:$('contest').value,name,photo_url:photo||null,approved:false}).select('id').single());form.reset();});}finally{button.disabled=false;}};
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')reset();});(async()=>{try{const r=await db.auth.getUser();await verify(r.data.user);}catch(e){msg(e.message);}})();
-</script></body></html>
+const creationPhoto = photoFields($('createPhoto'));
+
+function renderContests() {
+  const box = $('contests'), selector = $('contest'), filter = $('filterContest');
+  const selected = selector.value, selectedFilter = filter.value;
+  box.replaceChildren();
+  selector.replaceChildren(new Option('Choisir un concours', ''));
+  filter.replaceChildren(new Option('Tous les concours', ''));
+  for (const x of contests) {
+    selector.append(new Option(x.name, String(x.id)));
+    filter.append(new Option(x.name, String(x.id)));
+    const p = el('article', '', box);
+    el('h3', x.name, p);
+    if (x.description) el('p', x.description, p);
+    el('p', x.vote_price + ' ' + x.currency + ' / vote', p).className = 'count';
+    el('span', x.active ? 'Ouvert' : 'Fermé', p).className = 'badge ' + (x.active ? 'on' : 'off');
+    button(p, x.active ? 'Fermer le concours' : 'Ouvrir le concours', async () => {
+      if (!confirm('Confirmer le changement de statut du concours ?')) return false;
+      check(await db.from('contests').update({active:!x.active}).eq('id',x.id).select('id').single());
+    }, x.active);
+    if (String(x.currency).toLowerCase() === 'usd') {
+      const d = el('details', '', p);
+      el('summary', 'Modifier le concours', d);
+      contestForm(el('form', '', d), x);
+    } else el('p', 'Modification du tarif indisponible pour cette devise.', p).className = 'hint';
+  }
+  if (!contests.length) el('p', 'Aucun concours. Créez votre premier concours.', box);
+  if (contests.some(x => String(x.id) === selected)) selector.value = selected;
+  if (contests.some(x => String(x.id) === selectedFilter)) filter.value = selectedFilter;
+  $('addCandidate').disabled = !contests.length;
+}
+function candidateForm(parent, x) {
+  const form = el('form', '', parent);
+  const name = field(form, 'Nom du candidat', 'name', x.name);
+  name.required = true;
+  name.maxLength = 200;
+  const photo = photoFields(form, x.photo_url || '');
+  if (x.photo_url) {
+    const clear = el('button', 'Retirer la photo de la fiche', form);
+    clear.type = 'button';
+    clear.className = 'secondary';
+    clear.onclick = () => { photo.url.value = ''; photo.file.value = ''; };
+  }
+  const b = el('button', 'Enregistrer les modifications', form);
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!authorized || busy) return;
+    b.disabled = true;
+    try {
+      await action(async () => {
+        const n = name.value.trim();
+        if (!n) throw Error('Nom obligatoire.');
+        const url = await resolvePhoto(photo);
+        if (!authorized) throw Error('Session terminée.');
+        check(await db.from('candidates')
+          .update({name:n, photo_url:url}).eq('id',x.id).select('id').single());
+      });
+    } finally { b.disabled = false; }
+  };
+}
+function renderCandidates() {
+  const box = $('candidates');
+  box.replaceChildren();
+  const contest = $('filterContest').value;
+  const status = $('filterStatus').value;
+  const search = $('searchCandidate').value.trim().toLocaleLowerCase('fr');
+  const visible = candidates.filter(x =>
+    (!contest || String(x.contest_id) === contest) &&
+    (!status || (status === 'approved' ? !!x.approved : !x.approved)) &&
+    (!search || String(x.name).toLocaleLowerCase('fr').includes(search))
+  );
+  $('candidateCount').textContent = visible.length + ' candidat(s) affiché(s) sur ' + candidates.length;
+  for (const x of visible) {
+    const p = el('article', '', box);
+    renderPhoto(p, x.photo_url, x.name);
+    el('h3', x.name, p);
+    el('p', contests.find(t => String(t.id) === String(x.contest_id))?.name || 'Concours inconnu', p).className = 'muted';
+    el('span', x.approved ? 'Approuvé' : 'En attente / retiré', p).className = 'badge ' + (x.approved ? 'on' : 'off');
+    button(p, x.approved ? 'Retirer l’approbation' : 'Approuver', async () => {
+      if (x.approved && !confirm('Retirer l’approbation sans effacer les votes existants ?')) return false;
+      check(await db.from('candidates').update({approved:!x.approved}).eq('id',x.id).select('id').single());
+    }, x.approved);
+    const d = el('details', '', p);
+    el('summary', 'Modifier le candidat', d);
+    candidateForm(d, x);
+  }
+  if (!visible.length) el('p', 'Aucun candidat ne correspond.', box);
+}
+function renderResults(r) {
+  const box = $('results');
+  box.replaceChildren();
+  if (r.error) { el('p', 'Résultats indisponibles : ' + r.error.message, box); return; }
+  const rows = r.data || [];
+  if (!rows.length) { el('p', 'Aucun résultat disponible.', box); return; }
+  const ordered = [...rows].sort((a,b) => Number(b.total_votes) - Number(a.total_votes));
+  for (const x of ordered) {
+    const p = el('article', '', box);
+    el('h3', x.name, p);
+    el('p', contests.find(t => String(t.id) === String(x.contest_id))?.name || 'Concours inconnu', p).className = 'muted';
+    el('p', String(x.total_votes ?? 0) + ' votes', p).className = 'count';
+  }
+}
+async function load() {
+  if (!authorized) return;
+  const currentGeneration = generation;
+  const [a,b,c] = await Promise.all([
+    db.from('contests').select('id,name,description,vote_price,currency,active'),
+    db.from('candidates').select('id,contest_id,name,photo_url,approved'),
+    db.from('vote_results').select('candidate_id,contest_id,name,total_votes')
+  ]);
+  if (!authorized || generation !== currentGeneration) return;
+  contests = check(a) || [];
+  candidates = check(b) || [];
+  $('stats').textContent = 'Concours : ' + contests.length + ' | Candidats : ' + candidates.length +
+    ' | En attente / retirés : ' + candidates.filter(x => !x.approved).length;
+  renderContests();
+  renderCandidates();
+  renderResults(c);
+}
+
+async function verify(user) {
+  reset();
+  const currentGeneration = generation;
+  if (!user) return;
+  const r = await db.from('admin_users').select('user_id').eq('user_id',user.id).maybeSingle();
+  if (generation !== currentGeneration) return;
+  if (r.error || !r.data) {
+    await db.auth.signOut();
+    msg('Accès administrateur refusé.', 'error');
+    return;
+  }
+  authorized = true;
+  adminId = user.id;
+  $('login').hidden = true;
+  $('nav').hidden = false;
+  $('dashboard').hidden = false;
+  await load();
+}
+$('loginForm').onsubmit = async e => {
+  e.preventDefault();
+  $('loginButton').disabled = true;
+  try {
+    const r = await db.auth.signInWithPassword({email:$('email').value, password:$('password').value});
+    $('password').value = '';
+    check(r);
+    await verify(r.data.user);
+    if (authorized) msg('Connexion réussie.', 'success');
+  } catch (e) { msg(e.message, 'error'); }
+  finally { $('loginButton').disabled = false; }
+};
+$('logout').onclick = async () => {
+  if (busy) { msg('Attendez la fin de l’enregistrement.', 'error'); return; }
+  const r = await db.auth.signOut();
+  if (r.error) { msg(r.error.message, 'error'); return; }
+  reset();
+  msg('Vous êtes déconnecté.');
+};
+$('refresh').onclick = async () => {
+  if (!authorized || busy) return;
+  const b = $('refresh');
+  b.disabled = true;
+  busy = true;
+  try { await load(); if (authorized) msg('Données actualisées.', 'success'); }
+  catch (e) { msg(e.message, 'error'); }
+  finally { b.disabled = false; busy = false; }
+};
+$('filterContest').onchange = renderCandidates;
+$('filterStatus').onchange = renderCandidates;
+$('searchCandidate').oninput = renderCandidates;
+$('candidateForm').onsubmit = async e => {
+  e.preventDefault();
+  if (!authorized || busy) return;
+  const form = e.currentTarget;
+  const b = $('addCandidate');
+  b.disabled = true;
+  try {
+    await action(async () => {
+      const name = $('name').value.trim();
+      const contestId = $('contest').value;
+      if (!name) throw Error('Nom obligatoire.');
+      if (!contests.some(x => String(x.id) === contestId)) throw Error('Choisissez un concours.');
+      const photo = await resolvePhoto(creationPhoto);
+      if (!authorized) throw Error('Session terminée.');
+      check(await db.from('candidates')
+        .insert({contest_id:contestId, name, photo_url:photo, approved:false})
+        .select('id').single());
+      form.reset();
+      $('contest').value = contestId;
+    });
+  } finally { b.disabled = !contests.length; }
+};
+db.auth.onAuthStateChange(event => {
+  if (event === 'SIGNED_OUT') reset();
+});
+(async () => {
+  try {
+    const r = await db.auth.getUser();
+    if (r.data?.user) await verify(r.data.user);
+    else reset();
+  } catch (e) { msg(e.message, 'error'); }
+  finally { $('loginButton').disabled = false; }
+})();
+</script>
+</body>
+</html>
