@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -13,6 +14,7 @@ header{padding:25px 12px 12px;color:var(--gold);font-size:clamp(25px,5vw,34px);f
 nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:10px 12px 18px}
 button{background:var(--gold);color:#080d20;border:0;padding:13px 17px;border-radius:10px;font:700 15px Arial,sans-serif;cursor:pointer;min-height:44px}
 button.secondary{background:transparent;border:1px solid #858b9b;color:var(--text)}
+button.paypal{background:#FFC439;color:#003087;font-size:17px;font-weight:bold;min-width:150px}
 button:disabled{opacity:.5;cursor:not-allowed}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7cc2ff;outline-offset:2px}
 nav button[aria-current="page"]{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--gold)}
@@ -78,29 +80,48 @@ footer{padding:28px;color:#a3acc0;font-size:14px}
 
 const svUrl = 'https://wgvonvtranzvphggwgrk.supabase.co';
 const svKey = 'sb_publishable_lP7KDAnVEf4zfpTrNJxzfA_yLDStm20';
+
 const MAX_PHOTO = 3 * 1024 * 1024;
 const PHOTO_TYPES = ['image/jpeg','image/png','image/webp'];
-let lang = 'fr', page = 'home', requestId = 0;
+
+let lang = 'fr';
+
+try {
+  if(localStorage.getItem('sv_language') === 'en') lang = 'en';
+} catch {}
+
+document.documentElement.lang = lang;
+
+let page = 'home', requestId = 0;
 let refreshingResults = false, submitting = false, voting = false;
 let registerContest = '', registrationComplete = false, registrationWarning = false;
 let registrationHadPhoto = false;
+let paymentNotice = '';
 
 const T = {
  fr:{
   nav:['Accueil','Concours','Candidats','Résultats','S’inscrire'],
   titles:{home:'Bienvenue sur STAR VOTING',contests:'Nos concours',candidates:'Les candidats',results:'Résultats',register:'Inscription des candidats'},
-  hero:'La plateforme internationale de vote', categories:'Miss • Mister • Talent',
-  openContests:'Voir les concours', participate:'Devenir candidat',
+  hero:'La plateforme internationale de vote',
+  categories:'Miss • Mister • Talent',
+  openContests:'Voir les concours',
+  participate:'Devenir candidat',
   homeDesc:'Découvrez les concours ouverts, soutenez vos candidats et suivez les résultats.',
-  loading:'Chargement…', emptyContests:'Aucun concours ouvert actuellement.',
+  loading:'Chargement…',
+  emptyContests:'Aucun concours ouvert actuellement.',
   emptyCandidates:'Aucun candidat approuvé dans les concours ouverts.',
   emptyResults:'Aucun résultat publié actuellement.',
-  perVote:' / vote', contest:'Concours', chooseContest:'Choisir un concours', name:'Nom du candidat',
-  photoUrl:'Adresse HTTPS de la photo (facultative)', file:'Ou choisir une photo depuis votre téléphone',
+  perVote:' / vote',
+  contest:'Concours',
+  chooseContest:'Choisir un concours',
+  name:'Nom du candidat',
+  photoUrl:'Adresse HTTPS de la photo (facultative)',
+  file:'Ou choisir une photo depuis votre téléphone',
   photoHint:'JPG, PNG ou WebP — 3 Mo maximum. Le fichier sélectionné est prioritaire sur le lien.',
   registerIntro:'Choisissez un concours ouvert. Votre candidature sera examinée par l’organisateur avant publication.',
   consent:'Je confirme être autorisé à utiliser ce nom et cette photo et j’accepte leur publication dans le cadre du concours. Une photo importée est accessible par son lien, même avant approbation.',
-  send:'Envoyer ma candidature', sending:'Envoi en cours…',
+  send:'Envoyer ma candidature',
+  sending:'Envoi en cours…',
   registered:'Votre candidature a bien été enregistrée. Elle est en attente d’approbation.',
   photoWarning:'Votre candidature est enregistrée, mais l’ajout de la photo n’a pas pu être confirmé. Contactez l’organisateur pour compléter votre fiche. Ne renvoyez pas une deuxième candidature.',
   registerAgain:'Envoyer une autre candidature',
@@ -114,10 +135,21 @@ const T = {
   consentRequired:'Veuillez confirmer l’autorisation de publication.',
   connection:'Connexion impossible. Réessayez dans quelques instants.',
   uncertain:'L’envoi n’a pas pu être confirmé. Vérifiez auprès de l’organisateur avant de renvoyer.',
-  votes:'votes', voteQty:'Nombre de votes', total:'Montant estimé',
-  vote:'VOTER - TEST', payment:'Ouverture du paiement…',
+  votes:'votes',
+  voteQty:'Nombre de votes',
+  total:'Montant estimé',
+  stripe:'Payer par carte - TEST',
+  paypal:'PayPal - TEST',
+  payment:'Ouverture du paiement…',
   quantityError:'Choisissez entre 1 et 10 000 votes.',
   paymentError:'Impossible d’ouvrir le paiement test. Réessayez.',
+  paypalMinimum:'Le paiement PayPal doit être de 0,50 USD minimum.',
+  paypalCurrency:'PayPal est actuellement disponible uniquement en USD.',
+  paypalConfirming:'Confirmation du paiement PayPal…',
+  paypalConfirmed:'Paiement PayPal confirmé. Enregistrement des votes en cours de vérification.',
+  paypalUncertain:'Confirmation non obtenue. Actualisez cette page pour réessayer. Ne payez pas une deuxième fois.',
+  paypalInvalid:'Référence PayPal invalide.',
+  cancelled:'Paiement annulé.',
   refreshError:'Actualisation momentanément indisponible. Les derniers résultats restent affichés.',
   testMode:'Paiements en mode test uniquement.',
   discard:'Attention : les informations saisies dans le formulaire seront perdues. Continuer ?',
@@ -126,18 +158,26 @@ const T = {
  en:{
   nav:['Home','Contests','Candidates','Results','Register'],
   titles:{home:'Welcome to STAR VOTING',contests:'Our contests',candidates:'Candidates',results:'Results',register:'Candidate registration'},
-  hero:'The international voting platform', categories:'Miss • Mister • Talent',
-  openContests:'View contests', participate:'Become a candidate',
+  hero:'The international voting platform',
+  categories:'Miss • Mister • Talent',
+  openContests:'View contests',
+  participate:'Become a candidate',
   homeDesc:'Explore open contests, support your candidates and follow the results.',
-  loading:'Loading…', emptyContests:'No contests are currently open.',
+  loading:'Loading…',
+  emptyContests:'No contests are currently open.',
   emptyCandidates:'No approved candidates in open contests.',
   emptyResults:'No published results yet.',
-  perVote:' per vote', contest:'Contest', chooseContest:'Choose a contest', name:'Candidate name',
-  photoUrl:'HTTPS photo address (optional)', file:'Or choose a photo from your phone',
+  perVote:' per vote',
+  contest:'Contest',
+  chooseContest:'Choose a contest',
+  name:'Candidate name',
+  photoUrl:'HTTPS photo address (optional)',
+  file:'Or choose a photo from your phone',
   photoHint:'JPG, PNG or WebP — 3 MB maximum. A selected file takes priority over the link.',
   registerIntro:'Choose an open contest. The organizer will review your application before publication.',
   consent:'I confirm that I am authorized to use this name and photo and agree to their publication for the contest. Uploaded photos are accessible by their link, even before approval.',
-  send:'Submit my application', sending:'Submitting…',
+  send:'Submit my application',
+  sending:'Submitting…',
   registered:'Your application has been received and is awaiting approval.',
   photoWarning:'Your application was received, but the photo could not be confirmed. Contact the organizer to complete your profile. Do not submit a second application.',
   registerAgain:'Submit another application',
@@ -151,10 +191,21 @@ const T = {
   consentRequired:'Please confirm permission to publish.',
   connection:'Connection unavailable. Try again in a moment.',
   uncertain:'Submission could not be confirmed. Check with the organizer before resubmitting.',
-  votes:'votes', voteQty:'Number of votes', total:'Estimated amount',
-  vote:'VOTE - TEST', payment:'Opening checkout…',
+  votes:'votes',
+  voteQty:'Number of votes',
+  total:'Estimated amount',
+  stripe:'Pay by card - TEST',
+  paypal:'PayPal - TEST',
+  payment:'Opening checkout…',
   quantityError:'Choose between 1 and 10,000 votes.',
   paymentError:'Unable to open test checkout. Try again.',
+  paypalMinimum:'The minimum PayPal payment is USD 0.50.',
+  paypalCurrency:'PayPal is currently available in USD only.',
+  paypalConfirming:'Confirming PayPal payment…',
+  paypalConfirmed:'PayPal payment confirmed. Vote registration is pending verification.',
+  paypalUncertain:'Confirmation unavailable. Refresh this page to retry. Do not pay again.',
+  paypalInvalid:'Invalid PayPal reference.',
+  cancelled:'Payment cancelled.',
   refreshError:'Refresh temporarily unavailable. Last results are still displayed.',
   testMode:'Test payments only.',
   discard:'Your form entries will be lost. Continue?',
@@ -164,6 +215,7 @@ const T = {
 
 const $ = id => document.getElementById(id);
 const tr = key => T[lang][key];
+
 function node(tag,text,parent,cls) {
   const e=document.createElement(tag);
   if(text!==undefined && text!==null)e.textContent=text;
@@ -171,34 +223,45 @@ function node(tag,text,parent,cls) {
   if(parent)parent.append(e);
   return e;
 }
+
 function status(text='',kind='') {
   $('status').textContent=text;
   $('status').className='status '+kind;
 }
+
 function button(parent,text,fn,secondary=false) {
   const b=node('button',text,parent,secondary?'secondary':'');
   b.type='button';
   b.onclick=fn;
   return b;
 }
+
 function card(parent,text) {
   return node('section',text,parent,'card');
 }
+
 function money(price,currency) {
   const n=Number(price);
   if(!Number.isFinite(n))return '';
-  try{return new Intl.NumberFormat(lang==='fr'?'fr-FR':'en-US',{
-    style:'currency',currency:String(currency).toUpperCase()
-  }).format(n);} catch{return n.toFixed(2)+' '+String(currency||'');}
+  try{
+    return new Intl.NumberFormat(lang==='fr'?'fr-FR':'en-US',{
+      style:'currency',
+      currency:String(currency).toUpperCase()
+    }).format(n);
+  }catch{
+    return n.toFixed(2)+' '+String(currency||'');
+  }
 }
+
 function safePhoto(value) {
   if(!value)return null;
   try{
     const u=new URL(String(value));
-    if(u.protocol==='https:' && !u.username && !u.password && u.href.length<=2048)return u.href;
+    if(u.protocol==='https:'&&!u.username&&!u.password&&u.href.length<=2048)return u.href;
   }catch{}
   return null;
 }
+
 function photo(parent,value,name) {
   const url=safePhoto(value);
   if(!url)return;
@@ -209,60 +272,94 @@ function photo(parent,value,name) {
   img.onerror=()=>img.remove();
   img.src=url;
 }
+
 async function rest(query) {
   const response=await fetch(svUrl+'/rest/v1/'+query,{
-    headers:{apikey:svKey},cache:'no-store'
+    headers:{apikey:svKey},
+    cache:'no-store'
   });
   if(!response.ok)throw Error('HTTP '+response.status);
   return response.json();
 }
+
 function activeContests() {
   return rest('contests?select=id,name,vote_price,currency&active=eq.true');
 }
+
 function approvedCandidates() {
   return rest('candidates?select=id,contest_id,name,photo_url&approved=eq.true');
 }
-function isCurrent(id,p) {return id===requestId && page===p;}
+
+function isCurrent(id,p) {
+  return id===requestId&&page===p;
+}
+
 function setNav() {
   const ids=['navHome','navContests','navCandidates','navResults','navRegister'];
   ids.forEach((id,i)=>{
     $(id).textContent=T[lang].nav[i];
-    if($(id).dataset.page===page)$(id).setAttribute('aria-current','page');
-    else $(id).removeAttribute('aria-current');
+    if($(id).dataset.page===page){
+      $(id).setAttribute('aria-current','page');
+    }else{
+      $(id).removeAttribute('aria-current');
+    }
   });
-  $('languageButton').setAttribute('aria-label',lang==='fr'?'Switch to English':'Passer en français');
+  $('languageButton').setAttribute(
+    'aria-label',
+    lang==='fr'?'Switch to English':'Passer en français'
+  );
 }
+
 function setFormLock(locked) {
   submitting=locked;
-  for(const b of document.querySelectorAll('nav button'))b.disabled=locked;
+  for(const b of document.querySelectorAll('nav button')){
+    b.disabled=locked;
+  }
 }
+
 function leaveForm() {
   if(submitting||voting)return false;
   const form=$('registrationForm');
   if(!form||registrationComplete)return true;
-  const dirty=$('regName')?.value.trim()||$('regPhotoUrl')?.value.trim()||
-    $('regPhotoFile')?.files.length||$('regConsent')?.checked;
+  const dirty=$('regName')?.value.trim()||
+    $('regPhotoUrl')?.value.trim()||
+    $('regPhotoFile')?.files.length||
+    $('regConsent')?.checked;
   return !dirty||confirm(tr('discard'));
 }
+
 function openRegister(contestId='') {
   if(!leaveForm())return;
   registerContest=String(contestId);
   registrationComplete=false;
   registrationWarning=false;
+  paymentNotice='';
   show('register');
 }
+
 function navigate(p) {
   if(p===page)return;
-  if(p==='register'){openRegister();return;}
-  if(leaveForm())show(p);
+  if(p==='register'){
+    openRegister();
+    return;
+  }
+  if(leaveForm()){
+    paymentNotice='';
+    show(p);
+  }
 }
+
 for(const b of document.querySelectorAll('nav [data-page]')){
   b.onclick=()=>navigate(b.dataset.page);
 }
+
 $('languageButton').onclick=()=>{
   if(!leaveForm())return;
   lang=lang==='fr'?'en':'fr';
   document.documentElement.lang=lang;
+  try{
+    localStorage.setItem('sv_language',lang);
+  }catch{}
   show(page);
 };
 
@@ -276,9 +373,15 @@ function renderHome(parent) {
   button(actions,tr('openContests'),()=>navigate('contests'));
   button(actions,tr('participate'),()=>openRegister(),true);
 }
+
 function renderContests(parent,rows) {
-  if(!rows.length){card(parent,tr('emptyContests'));return;}
+  if(!rows.length){
+    card(parent,tr('emptyContests'));
+    return;
+  }
+
   const grid=node('div',null,parent,'cards');
+
   for(const row of rows){
     const p=card(grid);
     node('h2',row.name,p);
@@ -287,80 +390,202 @@ function renderContests(parent,rows) {
     button(actions,tr('participate'),()=>openRegister(row.id));
   }
 }
+
 function renderCandidates(parent,rows,contests) {
   const active=new Map(contests.map(c=>[String(c.id),c]));
   const visible=rows.filter(c=>active.has(String(c.contest_id)));
-  if(!visible.length){card(parent,tr('emptyCandidates'));return;}
+
+  if(!visible.length){
+    card(parent,tr('emptyCandidates'));
+    return;
+  }
+
   node('p',tr('testMode'),parent,'notice');
+
   const grid=node('div',null,parent,'cards');
+
   for(const row of visible){
     const c=active.get(String(row.contest_id));
     const p=card(grid);
+
     photo(p,row.photo_url,row.name);
+
     node('h2',row.name,p);
     node('p',c.name,p,'muted');
     node('p',money(c.vote_price,c.currency)+tr('perVote'),p,'price');
+
     const label=node('label',tr('voteQty'),p,'vote-label');
     node('br',null,label);
+
     const qty=node('input',null,label,'vote-quantity');
+
     qty.type='number';
-    qty.min='1';qty.max='10000';qty.step='1';qty.value='1';qty.inputMode='numeric';
+    qty.min='1';
+    qty.max='10000';
+    qty.step='1';
+    qty.value='1';
+    qty.inputMode='numeric';
+
     const estimate=node('p','',p,'notice');
+
     const updateEstimate=()=>{
       const n=Number(qty.value);
-      estimate.textContent=Number.isSafeInteger(n)&&n>=1&&n<=10000&&Number.isFinite(Number(c.vote_price))
-        ? tr('total')+': '+money(n*Number(c.vote_price),c.currency) : '';
+
+      estimate.textContent=
+        Number.isSafeInteger(n)&&
+        n>=1&&
+        n<=10000&&
+        Number.isFinite(Number(c.vote_price))
+        ? tr('total')+': '+money(n*Number(c.vote_price),c.currency)
+        : '';
     };
-    qty.oninput=updateEstimate;updateEstimate();
+
+    qty.oninput=updateEstimate;
+    updateEstimate();
+
     const action=node('div',null,p,'actions');
-    const btn=button(action,tr('vote'),async()=>{
+
+    const pay=async(provider)=>{
       if(voting)return;
+
       const quantity=Number(qty.value);
-      if(!Number.isSafeInteger(quantity)||quantity<1||quantity>10000){
-        status(tr('quantityError'),'error');qty.focus();return;
+
+      if(
+        !Number.isSafeInteger(quantity)||
+        quantity<1||
+        quantity>10000
+      ){
+        status(tr('quantityError'),'error');
+        qty.focus();
+        return;
       }
-      voting=true;btn.disabled=true;qty.disabled=true;
-      for(const b of document.querySelectorAll('nav button'))b.disabled=true;
+
+      if(provider==='paypal'){
+        if(String(c.currency).toLowerCase()!=='usd'){
+          status(tr('paypalCurrency'),'error');
+          return;
+        }
+
+        if(Math.round(Number(c.vote_price)*100)*quantity<50){
+          status(tr('paypalMinimum'),'error');
+          return;
+        }
+      }
+
+      voting=true;
+
+      const controls=document.querySelectorAll(
+        'nav button, .cards button, .vote-quantity'
+      );
+
+      controls.forEach(el=>el.disabled=true);
+
       status(tr('payment'));
+
       try{
-        const response=await fetch('/api/create-checkout-session',{
+        const endpoint=provider==='paypal'
+          ? '/api/paypal/create-order'
+          : '/api/create-checkout-session';
+
+        const response=await fetch(endpoint,{
           method:'POST',
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({candidate_id:row.id,quantity})
+          headers:{
+            'Content-Type':'application/json'
+          },
+          body:JSON.stringify({
+            candidate_id:row.id,
+            quantity
+          })
         });
+
         const data=await response.json();
-        if(!response.ok||!data.url)throw Error();
+
+        if(!response.ok||!data.url){
+          throw Error('Payment creation failed');
+        }
+
         const target=new URL(data.url);
-        if(target.protocol!=='https:')throw Error();
+
+        const allowedHost=provider==='paypal'
+          ? 'www.sandbox.paypal.com'
+          : 'checkout.stripe.com';
+
+        if(
+          target.protocol!=='https:'||
+          target.hostname!==allowedHost||
+          target.username||
+          target.password
+        ){
+          throw Error('Invalid payment URL');
+        }
+
         window.location.href=target.href;
+
       }catch{
         status(tr('paymentError'),'error');
-        voting=false;btn.disabled=false;qty.disabled=false;
-        for(const b of document.querySelectorAll('nav button'))b.disabled=false;
+        voting=false;
+        controls.forEach(el=>el.disabled=false);
       }
-    });
+    };
+
+    button(
+      action,
+      tr('stripe'),
+      ()=>pay('stripe')
+    );
+
+    const paypalBtn=button(
+      action,
+      tr('paypal'),
+      ()=>pay('paypal')
+    );
+
+    paypalBtn.classList.add('paypal');
   }
 }
+
 async function fetchResults(){
-  // Le site public n'affiche jamais les noms d'une candidature
-  // non approuvée, même si la vue vote_results contient plus de lignes.
   const [rows,approved]=await Promise.all([
     rest('vote_results?select=candidate_id,contest_id,name,total_votes&order=total_votes.desc'),
     rest('candidates?select=id&approved=eq.true')
   ]);
-  const ids=new Set(approved.map(c=>String(c.id)));
-  return rows.filter(r=>ids.has(String(r.candidate_id)));
+
+  const ids=new Set(
+    approved.map(c=>String(c.id))
+  );
+
+  return rows.filter(
+    r=>ids.has(String(r.candidate_id))
+  );
 }
+
 function renderResults(parent,rows) {
   parent.replaceChildren();
-  if(!rows.length){card(parent,tr('emptyResults'));return;}
+
+  if(paymentNotice){
+    const notice=card(parent);
+    node('p',tr(paymentNotice),notice,'success');
+  }
+
+  if(!rows.length){
+    card(parent,tr('emptyResults'));
+    return;
+  }
+
   const p=card(parent);
+
   for(const r of rows){
     const line=node('div',null,p,'result-row');
     node('span',r.name,line);
-    node('span',String(r.total_votes??0)+' '+tr('votes'),line,'result-votes');
+    node(
+      'span',
+      String(r.total_votes??0)+' '+tr('votes'),
+      line,
+      'result-votes'
+    );
   }
 }
+
 function field(parent,labelText,id,type='text'){
   const label=node('label',labelText,parent,'field');
   label.htmlFor=id;
@@ -369,6 +594,7 @@ function field(parent,labelText,id,type='text'){
   if(type!=='select')input.type=type;
   return input;
 }
+
 function fileToBase64(file){
   return new Promise((resolve,reject)=>{
     const r=new FileReader();
@@ -377,97 +603,238 @@ function fileToBase64(file){
     r.readAsDataURL(file);
   });
 }
+
 function registrationSuccess(parent){
   parent.replaceChildren();
+
   const p=card(parent);
+
   node('h2',tr('registered'),p,'success');
-  if(registrationWarning&&registrationHadPhoto)node('p',tr('photoWarning'),p,'notice');
+
+  if(registrationWarning&&registrationHadPhoto){
+    node('p',tr('photoWarning'),p,'notice');
+  }
+
   const actions=node('div',null,p,'actions');
+
   button(actions,tr('registerAgain'),()=>openRegister());
   button(actions,tr('openContests'),()=>navigate('contests'),true);
 }
+
 function registrationError(code){
   const keys={
-    INVALID_NAME:'invalidName', INVALID_CONTEST:'invalidContest',
-    INVALID_PHOTO:'invalidPhoto', CONSENT_REQUIRED:'consentRequired',
-    CONTEST_CLOSED:'contestClosed', DUPLICATE:'duplicate', RATE_LIMIT:'limit',
+    INVALID_NAME:'invalidName',
+    INVALID_CONTEST:'invalidContest',
+    INVALID_PHOTO:'invalidPhoto',
+    CONSENT_REQUIRED:'consentRequired',
+    CONTEST_CLOSED:'contestClosed',
+    DUPLICATE:'duplicate',
+    RATE_LIMIT:'limit',
     UNAVAILABLE:'registerUnavailable'
   };
+
   return tr(keys[code]||'registerUnavailable');
 }
+
 function renderRegister(parent,contests){
-  if(registrationComplete){registrationSuccess(parent);return;}
-  if(!contests.length){card(parent,tr('emptyContests'));return;}
+  if(registrationComplete){
+    registrationSuccess(parent);
+    return;
+  }
+
+  if(!contests.length){
+    card(parent,tr('emptyContests'));
+    return;
+  }
+
   const p=card(parent);
+
   node('p',tr('registerIntro'),p,'notice');
+
   const form=node('form',null,p);
+
   form.id='registrationForm';
-  const contest=field(form,tr('contest'),'regContest','select');
+
+  const contest=field(
+    form,tr('contest'),'regContest','select'
+  );
+
   contest.required=true;
   contest.append(new Option(tr('chooseContest'),''));
-  for(const c of contests)contest.append(new Option(c.name,String(c.id)));
-  if(contests.some(c=>String(c.id)===registerContest))contest.value=registerContest;
+
+  for(const c of contests){
+    contest.append(new Option(c.name,String(c.id)));
+  }
+
+  if(contests.some(c=>String(c.id)===registerContest)){
+    contest.value=registerContest;
+  }
+
   const name=field(form,tr('name'),'regName');
-  name.required=true;name.maxLength=200;name.autocomplete='name';
-  const url=field(form,tr('photoUrl'),'regPhotoUrl','url');
+
+  name.required=true;
+  name.maxLength=200;
+  name.autocomplete='name';
+
+  const url=field(
+    form,tr('photoUrl'),'regPhotoUrl','url'
+  );
+
   url.maxLength=2048;
-  const file=field(form,tr('file'),'regPhotoFile','file');
+
+  const file=field(
+    form,tr('file'),'regPhotoFile','file'
+  );
+
   file.accept='image/jpeg,image/png,image/webp';
+
   node('p',tr('photoHint'),form,'notice');
+
   file.onchange=()=>{
     const f=file.files[0];
-    if(f&&(!PHOTO_TYPES.includes(f.type)||f.size<=0||f.size>MAX_PHOTO)){
-      file.value='';url.disabled=false;status(tr('invalidPhoto'),'error');return;
+
+    if(
+      f&&(
+        !PHOTO_TYPES.includes(f.type)||
+        f.size<=0||
+        f.size>MAX_PHOTO
+      )
+    ){
+      file.value='';
+      url.disabled=false;
+      status(tr('invalidPhoto'),'error');
+      return;
     }
-    if(f){url.value='';url.disabled=true;}else url.disabled=false;
+
+    if(f){
+      url.value='';
+      url.disabled=true;
+    }else{
+      url.disabled=false;
+    }
+
     status('');
   };
+
   const consentLabel=node('label',null,form,'consent');
+
   const consent=node('input',null,consentLabel);
-  consent.id='regConsent';consent.type='checkbox';consent.required=true;
+
+  consent.id='regConsent';
+  consent.type='checkbox';
+  consent.required=true;
+
   node('span',tr('consent'),consentLabel);
+
   const send=node('button',tr('send'),form);
+
   send.type='submit';
+
   form.onsubmit=async e=>{
     e.preventDefault();
+
     if(submitting)return;
+
     const contestId=contest.value;
     const candidateName=name.value.trim();
-    if(!contestId||!contests.some(c=>String(c.id)===contestId)){status(tr('invalidContest'),'error');return;}
-    if(!candidateName||candidateName.length>200){status(tr('invalidName'),'error');return;}
-    if(!consent.checked){status(tr('consentRequired'),'error');return;}
+
+    if(
+      !contestId||
+      !contests.some(c=>String(c.id)===contestId)
+    ){
+      status(tr('invalidContest'),'error');
+      return;
+    }
+
+    if(!candidateName||candidateName.length>200){
+      status(tr('invalidName'),'error');
+      return;
+    }
+
+    if(!consent.checked){
+      status(tr('consentRequired'),'error');
+      return;
+    }
+
     const f=file.files[0];
     const photoUrl=f?null:safePhoto(url.value.trim());
-    if(!f&&url.value.trim()&&!photoUrl){status(tr('invalidPhoto'),'error');return;}
-    if(f&&(!PHOTO_TYPES.includes(f.type)||f.size<=0||f.size>MAX_PHOTO)){
-      status(tr('invalidPhoto'),'error');return;
+
+    if(!f&&url.value.trim()&&!photoUrl){
+      status(tr('invalidPhoto'),'error');
+      return;
     }
-    setFormLock(true);send.disabled=true;
-    for(const el of form.querySelectorAll('input,select'))el.disabled=true;
-    send.textContent=tr('sending');status(tr('sending'));
+
+    if(
+      f&&(
+        !PHOTO_TYPES.includes(f.type)||
+        f.size<=0||
+        f.size>MAX_PHOTO
+      )
+    ){
+      status(tr('invalidPhoto'),'error');
+      return;
+    }
+
+    setFormLock(true);
+
+    send.disabled=true;
+
+    for(const el of form.querySelectorAll('input,select')){
+      el.disabled=true;
+    }
+
+    send.textContent=tr('sending');
+    status(tr('sending'));
+
     try{
-      const image=f?{mime:f.type,base64:await fileToBase64(f)}:null;
+      const image=f?{
+        mime:f.type,
+        base64:await fileToBase64(f)
+      }:null;
+
       registrationHadPhoto=!!(f||photoUrl);
+
       const response=await fetch('/api/register-candidate',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({contest_id:contestId,name:candidateName,photo_url:photoUrl,
-          photo:image,consent:true})
+        headers:{
+          'Content-Type':'application/json'
+        },
+        body:JSON.stringify({
+          contest_id:contestId,
+          name:candidateName,
+          photo_url:photoUrl,
+          photo:image,
+          consent:true
+        })
       });
+
       const data=await response.json();
+
       if(!response.ok||!data.ok){
-        status(registrationError(data.code),'error');return;
+        status(registrationError(data.code),'error');
+        return;
       }
-      registrationComplete=true;registrationWarning=!!data.photo_warning;
+
+      registrationComplete=true;
+      registrationWarning=!!data.photo_warning;
+
       status('');
       registrationSuccess(parent);
+
     }catch{
       status(tr('uncertain'),'error');
+
     }finally{
       setFormLock(false);
+
       if(!registrationComplete){
-        for(const el of form.querySelectorAll('input,select'))el.disabled=false;
-        url.disabled=!!file.files[0];send.disabled=false;send.textContent=tr('send');
+        for(const el of form.querySelectorAll('input,select')){
+          el.disabled=false;
+        }
+
+        url.disabled=!!file.files[0];
+        send.disabled=false;
+        send.textContent=tr('send');
       }
     }
   };
@@ -475,50 +842,213 @@ function renderRegister(parent,contests){
 
 async function show(p){
   page=p;
+
   const id=++requestId;
+
   setNav();
+
   $('title').textContent=T[lang].titles[p];
+
   const parent=$('content');
-  parent.replaceChildren();status('');
-  if(p==='home'){renderHome(parent);return;}
-  if(p==='register'&&registrationComplete){registrationSuccess(parent);return;}
+
+  parent.replaceChildren();
+  status('');
+
+  if(p==='home'){
+    renderHome(parent);
+    return;
+  }
+
+  if(p==='register'&&registrationComplete){
+    registrationSuccess(parent);
+    return;
+  }
+
   status(tr('loading'));
+
   try{
     if(p==='contests'||p==='register'){
       const contests=await activeContests();
+
       if(!isCurrent(id,p))return;
-      if(p==='contests')renderContests(parent,contests);
-      else renderRegister(parent,contests);
+
+      if(p==='contests'){
+        renderContests(parent,contests);
+      }else{
+        renderRegister(parent,contests);
+      }
+
     }else if(p==='candidates'){
-      const [rows,contests]=await Promise.all([approvedCandidates(),activeContests()]);
+      const [rows,contests]=await Promise.all([
+        approvedCandidates(),
+        activeContests()
+      ]);
+
       if(!isCurrent(id,p))return;
+
       renderCandidates(parent,rows,contests);
+
     }else if(p==='results'){
       const rows=await fetchResults();
+
       if(!isCurrent(id,p))return;
+
       renderResults(parent,rows);
     }
+
     if(isCurrent(id,p))status('');
+
   }catch{
     if(!isCurrent(id,p))return;
-    parent.replaceChildren();status(tr('connection'),'error');
+
+    parent.replaceChildren();
+
+    if(p==='results'&&paymentNotice){
+      const notice=card(parent);
+      node('p',tr(paymentNotice),notice,'success');
+    }
+
+    status(tr('connection'),'error');
+
     button(parent,tr('retry'),()=>show(p));
   }
 }
 
 setInterval(async()=>{
-  if(page!=='results'||document.hidden||refreshingResults)return;
+  if(
+    page!=='results'||
+    document.hidden||
+    refreshingResults
+  )return;
+
   const id=requestId;
+
   refreshingResults=true;
+
   try{
     const rows=await fetchResults();
-    if(isCurrent(id,'results')){renderResults($('content'),rows);status('');}
+
+    if(isCurrent(id,'results')){
+      renderResults($('content'),rows);
+      status('');
+    }
+
   }catch{
-    if(isCurrent(id,'results'))status(tr('refreshError'),'error');
-  }finally{refreshingResults=false;}
+    if(isCurrent(id,'results')){
+      status(tr('refreshError'),'error');
+    }
+
+  }finally{
+    refreshingResults=false;
+  }
 },5000);
 
-show('home');
+async function initializePayment(){
+
+  const params=new URLSearchParams(
+    window.location.search
+  );
+
+  const payment=params.get('payment');
+  const orderId=params.get('token');
+
+  if(payment==='paypal-return'){
+
+    await show('home');
+
+    if(
+      !orderId||
+      !/^[A-Z0-9]{10,36}$/.test(orderId)
+    ){
+      status(tr('paypalInvalid'),'error');
+      return;
+    }
+
+    voting=true;
+
+    const controls=document.querySelectorAll(
+      'nav button, #content button'
+    );
+
+    controls.forEach(el=>el.disabled=true);
+
+    status(tr('paypalConfirming'));
+
+    try{
+      const response=await fetch(
+        '/api/paypal/capture-order',
+        {
+          method:'POST',
+          headers:{
+            'Content-Type':'application/json'
+          },
+          body:JSON.stringify({
+            order_id:orderId
+          })
+        }
+      );
+
+      const data=await response.json();
+
+      if(
+        !response.ok||
+        !data.success||
+        data.status!=='COMPLETED'||
+        data.order_id!==orderId
+      ){
+        throw Error('PayPal capture failed');
+      }
+
+      paymentNotice='paypalConfirmed';
+
+      history.replaceState(
+        null,
+        '',
+        window.location.pathname
+      );
+
+      await show('results');
+
+    }catch{
+      status(tr('paypalUncertain'),'error');
+
+      const retryPanel=card($('content'));
+
+      button(
+        retryPanel,
+        tr('retry'),
+        ()=>window.location.reload()
+      );
+
+    }finally{
+      voting=false;
+      controls.forEach(el=>el.disabled=false);
+    }
+
+  }else{
+
+    await show('home');
+
+    if(payment==='cancel'){
+      status(tr('cancelled'));
+
+      history.replaceState(
+        null,
+        '',
+        window.location.pathname
+      );
+    }
+  }
+}
+
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&voting){
+    window.location.reload();
+  }
+});
+
+initializePayment();
+
 </script>
 </body>
 </html>
