@@ -78,9 +78,9 @@ module.exports = async function (req, res) {
 
     const event = JSON.parse(raw.toString());
 
-    if (event.livemode !== false) {
+    if (event.livemode !== true) {
       return res.status(400).json({
-        error: 'Test mode only'
+        error: 'Live mode only'
       });
     }
 
@@ -99,12 +99,19 @@ module.exports = async function (req, res) {
 
     if (
       session.payment_status !== 'paid' ||
-      session.mode !== 'payment' ||
-      metadata.integration !== 'star-voting-test'
+      session.mode !== 'payment'
     ) {
       return res.status(200).json({
         received: true,
         ignored: true
+      });
+    }
+
+    if (metadata.integration !== 'star-voting-live') {
+      console.error('Invalid integration metadata');
+
+      return res.status(400).json({
+        error: 'Invalid integration metadata'
       });
     }
 
@@ -129,7 +136,7 @@ module.exports = async function (req, res) {
       total !== quantity * unitAmount ||
       session.currency !== 'usd' ||
       typeof session.id !== 'string' ||
-      !session.id.startsWith('cs_test_')
+      !session.id.startsWith('cs_live_')
     ) {
       return res.status(400).json({
         error: 'Invalid payment metadata'
@@ -180,12 +187,13 @@ module.exports = async function (req, res) {
       });
     }
 
-    console.log('Stripe test vote processed');
+    console.log('Stripe live vote processed');
 
     return res.status(200).json({
       received: true,
       processed: true,
-      test_only: true
+      livemode: true,
+      test_only: false
     });
 
   } catch (error) {
