@@ -1,3 +1,4 @@
+
 module.exports = async function (req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({
@@ -9,9 +10,9 @@ module.exports = async function (req, res) {
   const svUrl = process.env.SUPABASE_URL;
   const svKey = process.env.SUPABASE_SECRET_KEY;
 
-  if (!key || !/^(sk|rk)_test_/.test(key)) {
+  if (!key || !/^(sk|rk)_live_/.test(key)) {
     return res.status(503).json({
-      message: 'Stripe test key required'
+      message: 'Stripe live key required'
     });
   }
 
@@ -52,10 +53,15 @@ module.exports = async function (req, res) {
     );
 
     if (!candidateResponse.ok) {
-  const details = await candidateResponse.text();
-  console.error('Supabase candidate error:',
-    candidateResponse.status, details);
-  throw new Error('Candidate lookup failed');
+      const details = await candidateResponse.text();
+
+      console.error(
+        'Supabase candidate error:',
+        candidateResponse.status,
+        details
+      );
+
+      throw new Error('Candidate lookup failed');
     }
 
     const candidates = await candidateResponse.json();
@@ -76,13 +82,15 @@ module.exports = async function (req, res) {
     );
 
     if (!contestResponse.ok) {
-  const details = await contestResponse.text();
-  console.error(
-    'Supabase contest error:',
-    contestResponse.status,
-    details
-  );
-  throw new Error('Contest lookup failed');
+      const details = await contestResponse.text();
+
+      console.error(
+        'Supabase contest error:',
+        contestResponse.status,
+        details
+      );
+
+      throw new Error('Contest lookup failed');
     }
 
     const contests = await contestResponse.json();
@@ -97,8 +105,10 @@ module.exports = async function (req, res) {
     const currency = String(contest.currency).toLowerCase();
     const price = String(contest.vote_price);
 
-    if (currency !== 'usd' ||
-        !/^\d+(\.\d{1,2}0*)?$/.test(price)) {
+    if (
+      currency !== 'usd' ||
+      !/^\d+(\.\d{1,2}0*)?$/.test(price)
+    ) {
       return res.status(400).json({
         message: 'Invalid vote price or currency'
       });
@@ -107,10 +117,12 @@ module.exports = async function (req, res) {
     const unitAmount = Math.round(Number(price) * 100);
     const total = unitAmount * quantity;
 
-    if (!Number.isSafeInteger(total) ||
-        unitAmount < 1 ||
-        total < 50 ||
-        total > 99999999) {
+    if (
+      !Number.isSafeInteger(total) ||
+      unitAmount < 1 ||
+      total < 50 ||
+      total > 99999999
+    ) {
       return res.status(400).json({
         message: 'Invalid payment amount'
       });
@@ -118,22 +130,39 @@ module.exports = async function (req, res) {
 
     const params = new URLSearchParams({
       'mode': 'payment',
-      'line_items[0][price_data][currency]': currency,
+
+      'line_items[0][price_data][currency]':
+        currency,
+
       'line_items[0][price_data][product_data][name]':
         'STAR VOTING - ' + candidate.name,
+
       'line_items[0][price_data][unit_amount]':
         String(unitAmount),
-      'line_items[0][quantity]': String(quantity),
-      'metadata[candidate_id]': candidate.id,
-      'metadata[contest_id]': contest.id,
-      'metadata[quantity]': String(quantity),
-      'metadata[unit_amount]': String(unitAmount),
-      'metadata[integration]': 'star-voting-test',
+
+      'line_items[0][quantity]':
+        String(quantity),
+
+      'metadata[candidate_id]':
+        candidate.id,
+
+      'metadata[contest_id]':
+        contest.id,
+
+      'metadata[quantity]':
+        String(quantity),
+
+      'metadata[unit_amount]':
+        String(unitAmount),
+
+      'metadata[integration]':
+        'star-voting-live',
+
       'success_url':
         'https://star-voting-two.vercel.app/?payment=success',
+
       'cancel_url':
         'https://star-voting-two.vercel.app/?payment=cancel'
-      
     });
 
     const response = await fetch(
