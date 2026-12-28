@@ -1,7 +1,5 @@
 // api/register-candidate.js
 // STAR VOTING - WORLD TALENT 2027
-// Inscription publique, sans paiement et sans compte.
-// La cle Supabase serveur reste uniquement dans Vercel.
 
 const crypto = require('crypto');
 
@@ -15,13 +13,35 @@ const MIME_EXT = Object.freeze({
   'image/webp': 'webp'
 });
 
+const DISCIPLINES = new Set([
+  'singing',
+  'music',
+  'painting',
+  'dance',
+  'photography',
+  'theater',
+  'sculpture',
+  'other'
+]);
+
+const VIDEO_REQUIRED = new Set([
+  'singing',
+  'music',
+  'dance',
+  'theater'
+]);
+
 function isServerKey(key) {
   if (typeof key !== 'string') return false;
   if (key.startsWith('sb_secret_')) return true;
+
   try {
     const parts = key.split('.');
     return parts.length === 3 &&
-      JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')).role === 'service_role';
+      JSON.parse(
+        Buffer.from(parts[1], 'base64url')
+          .toString('utf8')
+      ).role === 'service_role';
   } catch {
     return false;
   }
@@ -30,7 +50,10 @@ function isServerKey(key) {
 function normalizePhotoUrl(value) {
   if (value == null || value === '') return null;
 
-  if (typeof value !== 'string' || value.length > 2048) {
+  if (
+    typeof value !== 'string' ||
+    value.length > 2048
+  ) {
     throw Error('INVALID_PHOTO');
   }
 
@@ -55,16 +78,23 @@ function decodeImage(photo) {
     !photo ||
     typeof photo !== 'object' ||
     typeof photo.mime !== 'string' ||
-    !Object.prototype.hasOwnProperty.call(MIME_EXT, photo.mime) ||
+    !Object.prototype.hasOwnProperty.call(
+      MIME_EXT, photo.mime
+    ) ||
     typeof photo.base64 !== 'string' ||
-    photo.base64.length > 4 * Math.ceil(MAX_BYTES / 3) ||
-    !/^[A-Za-z0-9+/]+={0,2}$/.test(photo.base64) ||
+    photo.base64.length >
+      4 * Math.ceil(MAX_BYTES / 3) ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(
+      photo.base64
+    ) ||
     photo.base64.length % 4 !== 0
   ) {
     throw Error('INVALID_PHOTO');
   }
 
-  const bytes = Buffer.from(photo.base64, 'base64');
+  const bytes = Buffer.from(
+    photo.base64, 'base64'
+  );
 
   if (
     !bytes.length ||
@@ -74,17 +104,20 @@ function decodeImage(photo) {
     throw Error('INVALID_PHOTO');
   }
 
-  const jpeg = bytes.length >= 4 &&
+  const jpeg =
+    bytes.length >= 4 &&
     bytes[0] === 255 &&
     bytes[1] === 216 &&
     bytes[2] === 255;
 
-  const png = bytes.length >= 8 &&
+  const png =
+    bytes.length >= 8 &&
     bytes.subarray(0, 8).equals(
       Buffer.from([137,80,78,71,13,10,26,10])
     );
 
-  const webp = bytes.length >= 12 &&
+  const webp =
+    bytes.length >= 12 &&
     bytes.toString('ascii',0,4) === 'RIFF' &&
     bytes.toString('ascii',8,12) === 'WEBP';
 
@@ -102,17 +135,6 @@ function decodeImage(photo) {
     ext: MIME_EXT[photo.mime]
   };
 }
-
-const DISCIPLINES = new Set([
-  'singing',
-  'music',
-  'painting',
-  'dance',
-  'photography',
-  'theater',
-  'sculpture',
-  'other'
-]);
 
 function normalizeArtist(value) {
   if (value == null) return null;
@@ -149,8 +171,17 @@ function normalizeArtist(value) {
 
     const mediaType = value.media_type;
 
+    // Video obligatoire pour les arts de prestation.
+    if (
+      VIDEO_REQUIRED.has(discipline) &&
+      mediaType !== 'video'
+    ) {
+      throw Error('VIDEO_REQUIRED');
+    }
+
     if (mediaType === 'video') {
-      const videoUrl = normalizePhotoUrl(value.video_url);
+      const videoUrl =
+        normalizePhotoUrl(value.video_url);
 
       if (
         !videoUrl ||
@@ -177,13 +208,19 @@ function normalizeArtist(value) {
       !Array.isArray(value.work_photos)
     ) throw Error();
 
-    if (
-      value.work_urls.length + value.work_photos.length < 1 ||
-      value.work_urls.length + value.work_photos.length > 5
-    ) throw Error();
+    const count =
+      value.work_urls.length +
+      value.work_photos.length;
 
-    const workUrls = value.work_urls.map(normalizePhotoUrl);
-    const workImages = value.work_photos.map(decodeImage);
+    if (count < 1 || count > 5) {
+      throw Error();
+    }
+
+    const workUrls =
+      value.work_urls.map(normalizePhotoUrl);
+
+    const workImages =
+      value.work_photos.map(decodeImage);
 
     if (
       workUrls.some(v => !v) ||
@@ -199,10 +236,14 @@ function normalizeArtist(value) {
       videoUrl: null,
       workUrls,
       workImages,
-      expected: workUrls.length + workImages.length
+      expected: count
     };
 
-  } catch {
+  } catch (e) {
+    if (e.message === 'VIDEO_REQUIRED') {
+      throw e;
+    }
+
     throw Error('INVALID_ARTIST');
   }
 }
@@ -213,6 +254,7 @@ module.exports = async function (req, res) {
 
   if (req.method !== 'POST') {
     res.setHeader('Allow','POST');
+
     return res.status(405).json({
       code:'METHOD_NOT_ALLOWED'
     });
@@ -228,12 +270,13 @@ module.exports = async function (req, res) {
     });
   }
 
-  let body, contestId, name, photoUrl, image, artist;
+  let body, contestId, name;
+  let photoUrl, image, artist;
 
   try {
-
     if (
-      Number(req.headers['content-length'] || 0) > MAX_JSON
+      Number(req.headers['content-length'] || 0)
+      > MAX_JSON
     ) throw Error('INVALID_PHOTO');
 
     if (typeof req.body === 'string') {
@@ -242,7 +285,6 @@ module.exports = async function (req, res) {
       }
 
       body = JSON.parse(req.body);
-
     } else {
       body = req.body;
     }
@@ -253,11 +295,13 @@ module.exports = async function (req, res) {
       Array.isArray(body)
     ) throw Error('INVALID_REQUEST');
 
-    contestId = typeof body.contest_id === 'string'
+    contestId =
+      typeof body.contest_id === 'string'
       ? body.contest_id.trim()
       : '';
 
-    name = typeof body.name === 'string'
+    name =
+      typeof body.name === 'string'
       ? body.name.trim()
       : '';
 
@@ -294,14 +338,14 @@ module.exports = async function (req, res) {
     }
 
   } catch (e) {
-
     const allowed = [
       'INVALID_REQUEST',
       'INVALID_CONTEST',
       'INVALID_NAME',
       'INVALID_PHOTO',
       'CONSENT_REQUIRED',
-      'INVALID_ARTIST'
+      'INVALID_ARTIST',
+      'VIDEO_REQUIRED'
     ];
 
     return res.status(400).json({
@@ -317,7 +361,6 @@ module.exports = async function (req, res) {
   let base;
 
   try {
-
     const u = new URL(configUrl);
 
     if (
@@ -332,7 +375,6 @@ module.exports = async function (req, res) {
     base = u.origin;
 
   } catch {
-
     console.error(
       'Registration unavailable: server configuration'
     );
@@ -353,7 +395,6 @@ module.exports = async function (req, res) {
   let registration;
 
   try {
-
     const rpc = artist
       ? 'star_voting_register_artist'
       : 'star_voting_register_candidate';
@@ -381,17 +422,16 @@ module.exports = async function (req, res) {
     const response = await fetch(
       base + '/rest/v1/rpc/' + rpc,
       {
-        method: 'POST',
-        headers: headers({
+        method:'POST',
+        headers:headers({
           'Content-Type':'application/json'
         }),
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(12000)
+        body:JSON.stringify(payload),
+        signal:AbortSignal.timeout(12000)
       }
     );
 
     if (!response.ok) {
-
       console.error(
         'Registration RPC status:',
         response.status
@@ -405,23 +445,22 @@ module.exports = async function (req, res) {
     registration = await response.json();
 
   } catch {
-
     return res.status(503).json({
       code:'UNAVAILABLE'
     });
   }
 
   if (!registration?.ok) {
-
     const codes = {
-      CONTEST_CLOSED: 409,
-      DUPLICATE: 409,
-      RATE_LIMIT: 429,
-      INVALID_CONTEST: 400,
-      INVALID_NAME: 400,
-      INVALID_PHOTO: 400,
-      INVALID_ARTIST: 400,
-      CONSENT_REQUIRED: 400
+      CONTEST_CLOSED:409,
+      DUPLICATE:409,
+      RATE_LIMIT:429,
+      INVALID_CONTEST:400,
+      INVALID_NAME:400,
+      INVALID_PHOTO:400,
+      INVALID_ARTIST:400,
+      CONSENT_REQUIRED:400,
+      VIDEO_REQUIRED:400
     };
 
     const code = registration?.code;
@@ -431,17 +470,13 @@ module.exports = async function (req, res) {
     }
 
     return res.status(codes[code] || 503).json({
-      code: Object.prototype.hasOwnProperty.call(codes,code)
-        ? code
-        : 'UNAVAILABLE'
+      code:Object.prototype.hasOwnProperty.call(
+        codes,code
+      ) ? code : 'UNAVAILABLE'
     });
   }
 
-  // La candidature existe et attend une approbation.
-  // Les fichiers sont importes apres admission SQL.
-
   async function uploadWork(file) {
-
     const object =
       BUCKET +
       '/public-registrations/' +
@@ -452,14 +487,14 @@ module.exports = async function (req, res) {
     const response = await fetch(
       base + '/storage/v1/object/' + object,
       {
-        method: 'POST',
-        headers: headers({
-          'Content-Type': file.mime,
-          'x-upsert': 'false',
-          'cache-control': 'max-age=3600'
+        method:'POST',
+        headers:headers({
+          'Content-Type':file.mime,
+          'x-upsert':'false',
+          'cache-control':'max-age=3600'
         }),
-        body: file.bytes,
-        signal: AbortSignal.timeout(10000)
+        body:file.bytes,
+        signal:AbortSignal.timeout(10000)
       }
     );
 
@@ -475,9 +510,7 @@ module.exports = async function (req, res) {
   let mediaWarning = false;
 
   if (artist?.workImages.length) {
-
     try {
-
       const outcomes = await Promise.allSettled(
         artist.workImages.map(uploadWork)
       );
@@ -490,19 +523,20 @@ module.exports = async function (req, res) {
         urls.length !== artist.workImages.length;
 
       if (urls.length) {
-
         const response = await fetch(
-          base + '/rest/v1/rpc/star_voting_attach_artist_works',
+          base +
+          '/rest/v1/rpc/star_voting_attach_artist_works',
           {
-            method: 'POST',
-            headers: headers({
+            method:'POST',
+            headers:headers({
               'Content-Type':'application/json'
             }),
-            body: JSON.stringify({
-              p_candidate_id: registration.candidate_id,
-              p_urls: urls
+            body:JSON.stringify({
+              p_candidate_id:
+                registration.candidate_id,
+              p_urls:urls
             }),
-            signal: AbortSignal.timeout(8000)
+            signal:AbortSignal.timeout(8000)
           }
         );
 
@@ -526,11 +560,10 @@ module.exports = async function (req, res) {
   }
 
   if (!image) {
-
     return res.status(201).json({
-      ok: true,
-      photo_saved: !!photoUrl,
-      media_warning: mediaWarning
+      ok:true,
+      photo_saved:!!photoUrl,
+      media_warning:mediaWarning
     });
   }
 
@@ -545,18 +578,17 @@ module.exports = async function (req, res) {
   let uploaded = false;
 
   try {
-
     const upload = await fetch(
       base + '/storage/v1/object/' + object,
       {
-        method: 'POST',
-        headers: headers({
-          'Content-Type': image.mime,
-          'x-upsert': 'false',
-          'cache-control': 'max-age=3600'
+        method:'POST',
+        headers:headers({
+          'Content-Type':image.mime,
+          'x-upsert':'false',
+          'cache-control':'max-age=3600'
         }),
-        body: image.bytes,
-        signal: AbortSignal.timeout(10000)
+        body:image.bytes,
+        signal:AbortSignal.timeout(10000)
       }
     );
 
@@ -567,27 +599,28 @@ module.exports = async function (req, res) {
     uploaded = true;
 
     const publicUrl =
-      base + '/storage/v1/object/public/' + object;
+      base + '/storage/v1/object/public/' +
+      object;
 
     const params = new URLSearchParams({
-      id: 'eq.' + String(registration.candidate_id),
-      approved: 'eq.false',
-      photo_url: 'is.null',
-      select: 'id'
+      id:'eq.' + String(registration.candidate_id),
+      approved:'eq.false',
+      photo_url:'is.null',
+      select:'id'
     });
 
     const update = await fetch(
       base + '/rest/v1/candidates?' + params,
       {
-        method: 'PATCH',
-        headers: headers({
+        method:'PATCH',
+        headers:headers({
           'Content-Type':'application/json',
           'Prefer':'return=representation'
         }),
-        body: JSON.stringify({
-          photo_url: publicUrl
+        body:JSON.stringify({
+          photo_url:publicUrl
         }),
-        signal: AbortSignal.timeout(8000)
+        signal:AbortSignal.timeout(8000)
       }
     );
 
@@ -605,13 +638,12 @@ module.exports = async function (req, res) {
     }
 
     return res.status(201).json({
-      ok: true,
-      photo_saved: true,
-      media_warning: mediaWarning
+      ok:true,
+      photo_saved:true,
+      media_warning:mediaWarning
     });
 
   } catch {
-
     if (uploaded) {
       console.warn(
         'Registration photo uploaded; attachment not confirmed'
@@ -619,10 +651,10 @@ module.exports = async function (req, res) {
     }
 
     return res.status(201).json({
-      ok: true,
-      photo_saved: false,
-      photo_warning: true,
-      media_warning: mediaWarning
+      ok:true,
+      photo_saved:false,
+      photo_warning:true,
+      media_warning:mediaWarning
     });
   }
 };
