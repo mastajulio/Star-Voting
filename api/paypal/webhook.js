@@ -1,3 +1,4 @@
+
 const crypto = require('crypto');
 
 module.exports = async function (req, res) {
@@ -13,15 +14,9 @@ module.exports = async function (req, res) {
   const svUrl = process.env.SUPABASE_URL;
   const svKey = process.env.SUPABASE_SECRET_KEY;
 
-  const paypal = 'https://api-m.sandbox.paypal.com';
+  const paypal = 'https://api-m.paypal.com';
 
-  if (
-    !clientId ||
-    !clientSecret ||
-    !webhookId ||
-    !svUrl ||
-    !svKey
-  ) {
+  if (!clientId || !clientSecret || !webhookId || !svUrl || !svKey) {
     return res.status(503).json({
       error: 'Server configuration missing'
     });
@@ -40,21 +35,14 @@ module.exports = async function (req, res) {
     const verification = {
       auth_algo: req.headers['paypal-auth-algo'],
       cert_url: req.headers['paypal-cert-url'],
-      transmission_id:
-        req.headers['paypal-transmission-id'],
-      transmission_sig:
-        req.headers['paypal-transmission-sig'],
-      transmission_time:
-        req.headers['paypal-transmission-time'],
+      transmission_id: req.headers['paypal-transmission-id'],
+      transmission_sig: req.headers['paypal-transmission-sig'],
+      transmission_time: req.headers['paypal-transmission-time'],
       webhook_id: webhookId,
       webhook_event: event
     };
 
-    if (
-      Object.values(verification).some(
-        value => !value
-      )
-    ) {
+    if (Object.values(verification).some(value => !value)) {
       return res.status(400).json({
         error: 'Missing PayPal signature headers'
       });
@@ -68,8 +56,7 @@ module.exports = async function (req, res) {
           Authorization: 'Basic ' + Buffer.from(
             clientId + ':' + clientSecret
           ).toString('base64'),
-          'Content-Type':
-            'application/x-www-form-urlencoded'
+          'Content-Type': 'application/x-www-form-urlencoded'
         },
         body: 'grant_type=client_credentials'
       }
@@ -77,10 +64,7 @@ module.exports = async function (req, res) {
 
     const token = await tokenResponse.json();
 
-    if (
-      !tokenResponse.ok ||
-      !token.access_token
-    ) {
+    if (!tokenResponse.ok || !token.access_token) {
       throw new Error('PayPal authentication failed');
     }
 
@@ -90,8 +74,7 @@ module.exports = async function (req, res) {
     };
 
     const verifyResponse = await fetch(
-      paypal +
-      '/v1/notifications/verify-webhook-signature',
+      paypal + '/v1/notifications/verify-webhook-signature',
       {
         method: 'POST',
         headers: paypalHeaders,
@@ -105,18 +88,13 @@ module.exports = async function (req, res) {
 
     const verified = await verifyResponse.json();
 
-    if (
-      verified.verification_status !== 'SUCCESS'
-    ) {
+    if (verified.verification_status !== 'SUCCESS') {
       return res.status(400).json({
         error: 'Invalid PayPal webhook signature'
       });
     }
 
-    if (
-      event.event_type !==
-      'PAYMENT.CAPTURE.COMPLETED'
-    ) {
+    if (event.event_type !== 'PAYMENT.CAPTURE.COMPLETED') {
       return res.status(200).json({
         received: true,
         ignored: true
@@ -125,10 +103,7 @@ module.exports = async function (req, res) {
 
     const resource = event.resource || {};
     const captureId = resource.id;
-
-    const orderId =
-      resource.supplementary_data
-        ?.related_ids?.order_id;
+    const orderId = resource.supplementary_data?.related_ids?.order_id;
 
     const validId = /^[A-Z0-9]{10,36}$/;
 
@@ -167,13 +142,8 @@ module.exports = async function (req, res) {
     }
 
     const unit = units[0];
-
-    const captures =
-      unit.payments?.captures || [];
-
-    const capture = captures.find(
-      item => item.id === captureId
-    );
+    const captures = unit.payments?.captures || [];
+    const capture = captures.find(item => item.id === captureId);
 
     if (
       captures.length !== 1 ||
@@ -185,11 +155,9 @@ module.exports = async function (req, res) {
       });
     }
 
-    const metadata = String(
-      unit.custom_id || ''
-    ).split(':');
+    const metadata = String(unit.custom_id || '').split(':');
 
-    if (metadata[0] !== 'sv-test') {
+    if (metadata[0] !== 'sv-live') {
       return res.status(200).json({
         received: true,
         ignored: true
@@ -249,8 +217,7 @@ module.exports = async function (req, res) {
       throw new Error('Candidate lookup failed');
     }
 
-    const candidates =
-      await candidateResponse.json();
+    const candidates = await candidateResponse.json();
 
     if (candidates.length !== 1) {
       throw new Error('Candidate unavailable');
@@ -275,37 +242,30 @@ module.exports = async function (req, res) {
         method: 'POST',
         headers: {
           ...headers,
-          Prefer:
-            'resolution=ignore-duplicates,return=minimal'
+          Prefer: 'resolution=ignore-duplicates,return=minimal'
         },
         body: JSON.stringify(vote)
       }
     );
 
     if (!response.ok) {
-      console.error(
-        'Supabase PayPal vote error:',
-        response.status
-      );
+      console.error('Supabase PayPal vote error:', response.status);
 
       return res.status(500).json({
         error: 'Vote registration failed'
       });
     }
 
-    console.log('PayPal test vote processed');
+    console.log('PayPal live vote processed');
 
     return res.status(200).json({
       received: true,
       processed: true,
-      test_only: true
+      test_only: false
     });
 
   } catch (error) {
-    console.error(
-      'PayPal webhook error:',
-      error.message
-    );
+    console.error('PayPal webhook error:', error.message);
 
     return res.status(500).json({
       error: 'PayPal webhook processing error'
