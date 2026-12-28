@@ -1,3 +1,4 @@
+
 const crypto = require('crypto');
 
 module.exports = async function (req, res) {
@@ -12,8 +13,8 @@ module.exports = async function (req, res) {
   const svUrl = process.env.SUPABASE_URL;
   const svKey = process.env.SUPABASE_SECRET_KEY;
 
-  const paypal = 'https://api-m.sandbox.paypal.com';
-  const site = 'https://star-voting-two.vercel.app';
+  const paypal = 'https://api-m.paypal.com';
+  const site = 'https://www.starvoting-arena.com';
 
   if (!clientId || !clientSecret || !svUrl || !svKey) {
     return res.status(503).json({
@@ -29,7 +30,8 @@ module.exports = async function (req, res) {
     const candidateId = body.candidate_id;
     const quantity = Number(body.quantity);
 
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
     if (
       typeof candidateId !== 'string' ||
@@ -125,8 +127,7 @@ module.exports = async function (req, res) {
           Authorization: 'Basic ' + Buffer.from(
             clientId + ':' + clientSecret
           ).toString('base64'),
-          'Content-Type':
-            'application/x-www-form-urlencoded'
+          'Content-Type': 'application/x-www-form-urlencoded'
         },
         body: 'grant_type=client_credentials'
       }
@@ -139,7 +140,7 @@ module.exports = async function (req, res) {
     }
 
     const metadata = [
-      'sv-test',
+      'sv-live',
       candidate.id,
       contest.id,
       quantity,
@@ -199,7 +200,7 @@ module.exports = async function (req, res) {
 
     if (
       target.protocol !== 'https:' ||
-      target.hostname !== 'www.sandbox.paypal.com'
+      target.hostname !== 'www.paypal.com'
     ) {
       throw new Error('Invalid PayPal approval URL');
     }
