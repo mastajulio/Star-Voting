@@ -799,6 +799,63 @@ function renderHome(parent) {
   poster.alt = 'STAR VOTING WORLD TALENT 2027';
   poster.style.cssText = 'display:block;width:100%;max-width:760px;height:auto;margin:10px auto 24px;border:1px solid #ffd43b;border-radius:15px;';
   poster.onerror = () => poster.remove();
+    const countdown = card(parent);
+  countdown.style.border = '1px solid #ffd43b';
+
+  const fr = lang === 'fr';
+
+  node('h2', fr
+    ? 'Ouverture officielle des inscriptions'
+    : 'Official registration opening', countdown);
+
+  const clock = node('div', '', countdown);
+  clock.style.cssText = 'color:#ffd43b;font-size:clamp(20px,5vw,36px);font-weight:bold;margin:20px 0;';
+
+  node('p', fr
+    ? '15 janvier 2027'
+    : 'January 15, 2027', countdown);
+
+  node('p', fr
+    ? 'Inscriptions gratuites • Concours international'
+    : 'Free registration • International competition', countdown);
+
+  const opening = new Date('2027-01-15T00:00:00-05:00').getTime();
+
+  function updateCountdown() {
+    if (!countdown.isConnected) return false;
+
+    const remaining = opening - Date.now();
+
+    if (remaining <= 0) {
+      clock.textContent = fr
+        ? 'Consultez les inscriptions'
+        : 'Check registration';
+      return false;
+    }
+
+    const d = Math.floor(remaining / 86400000);
+    const h = Math.floor(remaining / 3600000) % 24;
+    const m = Math.floor(remaining / 60000) % 60;
+    const s = Math.floor(remaining / 1000) % 60;
+
+    const pad = n => String(n).padStart(2, '0');
+
+    clock.textContent =
+      pad(d) + (fr ? ' J : ' : ' D : ') +
+      pad(h) + ' H : ' +
+      pad(m) + ' M : ' +
+      pad(s) + ' S';
+
+    return true;
+  }
+
+  if (updateCountdown()) {
+    const timer = setInterval(() => {
+      if (!updateCountdown()) clearInterval(timer);
+    }, 1000);
+  }
+
+
   renderWorldTalent(parent);
   const p=card(parent);
   p.classList.add('hero');
