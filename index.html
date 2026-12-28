@@ -15,7 +15,7 @@ button{background:var(--gold);color:#080d20;border:0;padding:13px 17px;border-ra
 button.secondary{background:transparent;border:1px solid #858b9b;color:var(--text)}
 button.paypal{background:#FFC439;color:#003087;font-size:17px;font-weight:bold;min-width:150px}
 button:disabled{opacity:.5;cursor:not-allowed}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7cc2ff;outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #7cc2ff;outline-offset:2px}
 nav button[aria-current="page"]{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--gold)}
 main{max-width:960px;margin:auto;padding:16px 14px 25px}
 h1,h2,h3{color:var(--gold);line-height:1.25;overflow-wrap:anywhere}
@@ -37,17 +37,25 @@ p{margin:8px 0}
 .candidate-photo{display:block;width:100%;max-height:280px;aspect-ratio:4/3;object-fit:contain;object-position:center;background:#0b1329;border-radius:9px;margin-bottom:15px}
 .vote-label{display:block;margin-top:20px;color:var(--gold)}
 .vote-quantity{width:130px;margin:10px auto;border:1px solid var(--gold);font-size:18px;text-align:center}
-input,select{width:100%;background:white;color:#080d20;padding:12px;border:1px solid #aeb6c8;border-radius:9px;font:inherit;min-width:0}
+input,select,textarea{width:100%;background:white;color:#080d20;padding:12px;border:1px solid #aeb6c8;border-radius:9px;font:inherit;min-width:0}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 label{display:block}
 label.field{font-weight:bold;text-align:left;margin:14px 0}
-label.field input,label.field select{display:block;margin-top:5px}
+label.field input,label.field select,label.field textarea{display:block;margin-top:5px}
+textarea{min-height:105px;resize:vertical}
 input[type="checkbox"]{width:20px;height:20px;accent-color:var(--gold);flex-shrink:0}
 .consent{display:flex;align-items:flex-start;gap:10px;text-align:left;font-size:14px;margin:17px 0}
 .consent input{margin:3px 0 0}
 form{max-width:650px;margin:auto;text-align:left}
 form button{width:100%}
 .separator{border-top:1px solid #46516b;padding-top:14px;margin-top:16px}
+.artist-fields{margin-top:20px;padding-top:17px;border-top:1px solid #46516b}
+.artist-profile{text-align:left;margin:18px 0;padding-top:12px;border-top:1px solid #46516b}
+.artist-profile .candidate-photo{margin:8px 0;max-height:200px}
+.artist-profile a{color:var(--gold);overflow-wrap:anywhere;text-underline-offset:3px}
+.artist-profile .muted{white-space:pre-wrap}
+.contest-description{white-space:pre-wrap;text-align:left}
+.phase{display:inline-block;border:1px solid #54a66c;border-radius:99px;color:#a7f3c0;font-size:14px;font-weight:700;padding:4px 12px;margin:8px 0}
 [hidden]{display:none!important}
 .result-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;text-align:left;padding:14px 0;border-bottom:1px solid #45516b}
 .result-row:last-child{border:0}
@@ -73,6 +81,17 @@ a:focus-visible{outline:3px solid #7cc2ff;outline-offset:3px}
 .legal-body p{line-height:1.65}
 @media(max-width:480px){.legal-heading{padding:12px}.legal-heading button{font-size:13px;padding:9px 12px}.legal-body{padding:14px}.legal-dialog{max-height:95dvh}}
 @media(max-width:480px){nav button{font-size:13px;padding:10px 12px}.card{padding:17px}.result-row{gap:8px}}
+
+.world-talent{background:linear-gradient(135deg,#1e2947,#10172c);border:1px solid var(--gold);text-align:center}
+.world-talent h2{font-size:clamp(23px,5vw,32px)}
+.world-prize{font-size:clamp(30px,7vw,48px);font-weight:800;margin:8px 0;color:var(--gold)}
+.world-awards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0}
+.world-awards>div{border:1px solid #796520;border-radius:10px;padding:10px 4px}
+.world-awards strong{display:block;color:var(--gold);font-size:clamp(14px,4vw,21px)}
+.world-calendar{max-width:620px;margin:16px auto;text-align:left}
+.world-calendar div{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-bottom:1px solid #46516b;padding:9px 0}
+.world-calendar div:last-child{border:0}
+.world-calendar span:last-child{text-align:right;color:var(--gold)}
 </style>
 </head>
 <body>
@@ -128,7 +147,7 @@ document.documentElement.lang = lang;
 let page = 'home', requestId = 0;
 let refreshingResults = false, submitting = false, voting = false;
 let registerContest = '', registrationComplete = false, registrationWarning = false;
-let registrationHadPhoto = false;
+let registrationHadPhoto = false, registrationMediaWarning = false;
 let paymentNotice = '';
 
 const T = {
@@ -193,6 +212,34 @@ const T = {
   legalCopyright:'© 2026 STAR VOTING — Tous droits réservés.',
   legalPayment:'Avant de payer, consultez les conditions d’utilisation et la politique de remboursement.',
   legalRegistration:'Avant de transmettre vos informations, consultez les conditions d’utilisation et la politique de confidentialité.',
+  phaseRegistration:'Inscriptions ouvertes — gratuites',
+  phaseVoting:'Votes ouverts',
+  phaseClosed:'Inscriptions fermées',
+  publicCandidate:'Voir les candidats',
+  artistHeading:'Présentez votre talent',
+  artistName:'Nom d’artiste',
+  artistCountry:'Pays de résidence',
+  artistDiscipline:'Discipline artistique',
+  artistChooseDiscipline:'Choisissez une discipline',
+  artistEmail:'Adresse e-mail (confidentielle)',
+  artistEmailHint:'Réservée à l’organisateur pour vous contacter. Elle ne sera pas publiée.',
+  artistBio:'Courte biographie (1 500 caractères maximum)',
+  artistMedia:'Présentation artistique obligatoire',
+  artistMediaIntro:'Vous pouvez participer que vous soyez amateur ou professionnel. Présentez votre propre talent et uniquement des contenus que vous êtes autorisé à partager.',
+  artistVideo:'Vidéo de prestation (lien HTTPS)',
+  artistImages:'Photos de vos œuvres',
+  artistChooseMedia:'Choisir le format de présentation',
+  artistVideoHint:'Lien vers une prestation de 1 à 3 minutes (YouTube, Vimeo ou autre lien HTTPS accessible à l’organisateur).',
+  artistVideoUrl:'Lien HTTPS vers la vidéo',
+  artistWorkUrls:'Liens HTTPS vers les photos (un par ligne, facultatif si vous importez des photos)',
+  artistWorkFiles:'Importer vos photos d’œuvres (facultatif si vous fournissez des liens)',
+  artistPhotoHint:'1 à 5 photos au total (liens et fichiers). Les fichiers JPG, PNG et WebP, y compris la photo de profil, doivent faire 3 Mo maximum au total. Une photo importée peut être accessible via son lien avant approbation.',
+  artistRules:'Je confirme disposer des droits et autorisations nécessaires sur ma présentation artistique et avoir lu les conditions d’utilisation et les règles de participation affichées.',
+  artistInvalid:'Complétez les informations artistiques et ajoutez une vidéo HTTPS ou 1 à 5 photos valides. Confirmez les autorisations.',
+  artistMediaWarning:'La candidature est enregistrée, mais certaines photos de la prestation n’ont pas pu être confirmées. Contactez l’organisateur pour compléter votre dossier ; ne renvoyez pas votre candidature.',
+  watchPerformance:'Voir la prestation vidéo',
+  artwork:'Œuvre',
+  artistDisciplines:{singing:'Chant',music:'Musique',painting:'Peinture',dance:'Danse',photography:'Photographie',theater:'Théâtre',sculpture:'Sculpture',other:'Autre discipline artistique'},
   paymentTrust:'Paiements sécurisés via Stripe et PayPal.'
  },
  en:{
@@ -256,6 +303,34 @@ const T = {
   legalCopyright:'© 2026 STAR VOTING — All rights reserved.',
   legalPayment:'Before paying, review the Terms of Use and Refund Policy.',
   legalRegistration:'Before submitting your information, review the Terms of Use and Privacy Policy.',
+  phaseRegistration:'Registration open — free',
+  phaseVoting:'Voting open',
+  phaseClosed:'Registration closed',
+  publicCandidate:'View candidates',
+  artistHeading:'Showcase your talent',
+  artistName:'Artist name',
+  artistCountry:'Country of residence',
+  artistDiscipline:'Artistic discipline',
+  artistChooseDiscipline:'Choose a discipline',
+  artistEmail:'Email address (private)',
+  artistEmailHint:'Only the organizer can use it to contact you. It will not be published.',
+  artistBio:'Short biography (1,500 characters maximum)',
+  artistMedia:'Required artistic presentation',
+  artistMediaIntro:'Amateur and professional artists can participate. Showcase your own talent and only share content you have permission to use.',
+  artistVideo:'Performance video (HTTPS link)',
+  artistImages:'Photos of your artwork',
+  artistChooseMedia:'Choose the presentation format',
+  artistVideoHint:'Link to a 1–3 minute performance (YouTube, Vimeo or another HTTPS link accessible to the organizer).',
+  artistVideoUrl:'HTTPS video link',
+  artistWorkUrls:'HTTPS photo links (one per line, optional if uploading photos)',
+  artistWorkFiles:'Upload artwork photos (optional if you provide links)',
+  artistPhotoHint:'1–5 photos in total (links and files). JPG, PNG and WebP files, including the profile photo, must be no more than 3 MB combined. Uploaded photos may be accessible by their link before approval.',
+  artistRules:'I confirm that I have the necessary rights and permissions for my artistic presentation and have read the displayed Terms of Use and participation rules.',
+  artistInvalid:'Complete your artist information and add a valid HTTPS video link or 1–5 photos. Confirm the required permissions.',
+  artistMediaWarning:'Your application was received, but some artwork photos could not be confirmed. Contact the organizer to complete your application; do not submit it again.',
+  watchPerformance:'Watch the video performance',
+  artwork:'Artwork',
+  artistDisciplines:{singing:'Singing',music:'Music',painting:'Painting',dance:'Dance',photography:'Photography',theater:'Theater',sculpture:'Sculpture',other:'Other artistic discipline'},
   paymentTrust:'Secure payments through Stripe and PayPal.'
  }
 };
@@ -309,7 +384,7 @@ const LEGAL = {
         ],
         [
           "2. Données traitées",
-          "Candidatures : nom du candidat, concours choisi, photo ou lien HTTPS fourni et confirmation d’autorisation de publication. Votes : candidat et concours concernés, nombre de votes, prix, informations nécessaires au suivi du paiement (par exemple une référence de transaction et son statut). Assistance : les informations que vous choisissez de transmettre par courrier électronique. L’hébergement et les services techniques peuvent également traiter des données de connexion, notamment des adresses IP et des journaux techniques."
+          "Candidatures : nom du candidat, concours choisi, photo ou lien HTTPS fourni et confirmation d’autorisation de publication. Pour les concours artistiques, nous recueillons également le pays de résidence, la discipline, la biographie, l’adresse e-mail de contact et la présentation (liens vidéo, photos ou liens vers les œuvres). L’adresse e-mail est réservée à l’organisateur et n’est pas publiée avec le profil. Votes : candidat et concours concernés, nombre de votes, prix, informations nécessaires au suivi du paiement (par exemple une référence de transaction et son statut). Assistance : les informations que vous choisissez de transmettre par courrier électronique. L’hébergement et les services techniques peuvent également traiter des données de connexion, notamment des adresses IP et des journaux techniques."
         ],
         [
           "3. Utilisation des données",
@@ -317,7 +392,7 @@ const LEGAL = {
         ],
         [
           "4. Informations publiques et photos",
-          "Les noms et les photos des candidats approuvés peuvent être affichés publiquement, ainsi que leurs résultats. Une photo importée peut être accessible à toute personne disposant de son lien, même avant l’approbation de la candidature. Une photo hébergée par un tiers est également soumise aux règles de cet hébergeur. Ne transmettez pas de données ou de photos que vous n’êtes pas autorisé à publier."
+          "Les noms et les photos des candidats approuvés peuvent être affichés publiquement, ainsi que leurs résultats. Pour les artistes approuvés, le pays de résidence, la discipline, la biographie et la présentation artistique peuvent aussi être affichés publiquement lors de la période de vote. Une photo importée peut être accessible à toute personne disposant de son lien, même avant l’approbation de la candidature. Une photo hébergée par un tiers est également soumise aux règles de cet hébergeur. Ne transmettez pas de données ou de photos que vous n’êtes pas autorisé à publier."
         ],
         [
           "5. Paiements et prestataires",
@@ -418,7 +493,7 @@ const LEGAL = {
         ],
         [
           "2. Data processed",
-          "Applications: candidate name, selected contest, supplied photo or HTTPS link and confirmation of permission to publish. Voting: candidate and contest, number of votes, price and information necessary to track payment (for example, a transaction reference and its status). Support: information you choose to provide by email. Hosting and technical services may also process connection data, including IP addresses and technical logs."
+          "Applications: candidate name, selected contest, supplied photo or HTTPS link and confirmation of permission to publish. For artistic contests, we also collect country of residence, discipline, biography, contact email and presentation materials (video links, photos or artwork links). The email address is reserved for the organizer and is not published with the profile. Voting: candidate and contest, number of votes, price and information necessary to track payment (for example, a transaction reference and its status). Support: information you choose to provide by email. Hosting and technical services may also process connection data, including IP addresses and technical logs."
         ],
         [
           "3. How we use data",
@@ -426,7 +501,7 @@ const LEGAL = {
         ],
         [
           "4. Public information and photos",
-          "Approved candidates’ names and photos may be publicly displayed, together with their results. An uploaded photo may be accessible to anyone with its link even before an application is approved. Photos hosted by third parties are also subject to those hosts’ rules. Do not submit data or photos that you are not authorized to publish."
+          "Approved candidates’ names and photos may be publicly displayed, together with their results. Approved artists’ country of residence, discipline, biography and presentation materials may also be displayed publicly during voting. An uploaded photo may be accessible to anyone with its link even before an application is approved. Photos hosted by third parties are also subject to those hosts’ rules. Do not submit data or photos that you are not authorized to publish."
         ],
         [
           "5. Payments and providers",
@@ -594,6 +669,12 @@ async function rest(query) {
 function activeContests() {
   return rest('contests?select=id,name,vote_price,currency&active=eq.true');
 }
+function contestDirectory() {
+  return rest('rpc/star_voting_contest_directory');
+}
+function publicArtists() {
+  return rest('rpc/star_voting_public_artists');
+}
 function approvedCandidates() {
   return rest('candidates?select=id,contest_id,name,photo_url&approved=eq.true');
 }
@@ -627,7 +708,15 @@ function leaveForm() {
   const dirty=$('regName')?.value.trim()||
     $('regPhotoUrl')?.value.trim()||
     $('regPhotoFile')?.files.length||
-    $('regConsent')?.checked;
+    $('regConsent')?.checked||
+    $('regCountry')?.value.trim()||
+    $('regDiscipline')?.value||
+    $('regEmail')?.value.trim()||
+    $('regBio')?.value.trim()||
+    $('regVideo')?.value.trim()||
+    $('regWorkUrls')?.value.trim()||
+    $('regWorkFiles')?.files.length||
+    $('regArtistConsent')?.checked;
   return !dirty||confirm(tr('discard'));
 }
 function openRegister(contestId='') {
@@ -635,6 +724,7 @@ function openRegister(contestId='') {
   registerContest=String(contestId);
   registrationComplete=false;
   registrationWarning=false;
+  registrationMediaWarning=false;
   paymentNotice='';
   show('register');
 }
@@ -659,7 +749,47 @@ $('languageButton').onclick=()=>{
   try{localStorage.setItem('sv_language',lang);}catch{}
   show(page);
 };
+function renderWorldTalent(parent){
+  const fr=lang==='fr';
+  const p=card(parent);
+  p.classList.add('world-talent');
+  node('h2','STAR VOTING – WORLD TALENT 2027',p);
+  node('p',fr?'Concours international de talents':'International talent competition',p,'muted');
+  node('p',fr?'Récompenses totales':'Total prizes',p,'price');
+  node('p',fr?'2 750 USD':'USD 2,750',p,'world-prize');
+  const awards=node('div',null,p,'world-awards');
+  [2000,500,250].forEach((amount,i)=>{
+    const award=node('div',null,awards);
+    node('span',(fr?['1er prix','2e prix','3e prix']:['1st prize','2nd prize','3rd prize'])[i],award);
+    node('strong',fr?amount.toLocaleString('fr-FR')+' USD':'USD '+amount.toLocaleString('en-US'),award);
+  });
+  node('p',fr?'Chant, musique, danse, peinture, photographie, théâtre, sculpture et autres disciplines artistiques. Artistes amateurs et professionnels.':'Singing, music, dance, painting, photography, theater, sculpture and other artistic disciplines. Amateur and professional artists.',p);
+  node('h3',fr?'Calendrier 2027':'2027 schedule',p);
+  const calendar=node('div',null,p,'world-calendar');
+  const dates=fr?[
+    ['Inscriptions gratuites','15 janvier – 15 février'],
+    ['Sélection des artistes','16 – 19 février'],
+    ['Votes à 1 USD','20 février – 20 mars'],
+    ['Vérification des résultats','21 – 22 mars'],
+    ['Annonce des gagnants','23 mars']
+  ]:[
+    ['Free registration','Jan 15 – Feb 15'],
+    ['Artist selection','Feb 16 – 19'],
+    ['Voting at USD 1 per vote','Feb 20 – Mar 20'],
+    ['Results verification','Mar 21 – 22'],
+    ['Winner announcement','Mar 23']
+  ];
+  for(const [label,date] of dates){
+    const row=node('div',null,calendar);
+    node('span',label,row);node('span',date,row);
+  }
+  node('p',fr?'Présentez votre talent avec une vidéo de 1 à 3 minutes ou 1 à 5 photos de vos œuvres. Les candidatures sont examinées avant publication. Consultez le calendrier et les concours ouverts pour connaître les inscriptions et votes disponibles.':'Showcase your talent with a 1–3 minute video or 1–5 photos of your artwork. Applications are reviewed before publication. Check the schedule and open contests for registration and voting availability.',p,'notice');
+  const actions=node('div',null,p,'actions');
+  button(actions,tr('openContests'),()=>navigate('contests'));
+}
+
 function renderHome(parent) {
+  renderWorldTalent(parent);
   const p=card(parent);
   p.classList.add('hero');
   node('h2',tr('hero'),p);
@@ -679,12 +809,42 @@ function renderContests(parent,rows) {
   for(const row of rows){
     const p=card(grid);
     node('h2',row.name,p);
+    if(row.description)node('p',row.description,p,'muted contest-description');
     node('p',money(row.vote_price,row.currency)+tr('perVote'),p,'price');
+    if(row.registration_available)node('span',tr('phaseRegistration'),p,'phase');
+    if(row.voting_open)node('span',tr('phaseVoting'),p,'phase');
     const actions=node('div',null,p,'actions');
-    button(actions,tr('participate'),()=>openRegister(row.id));
+    if(row.registration_available)button(actions,tr('participate'),()=>openRegister(row.id));
+    if(row.voting_open)button(actions,tr('publicCandidate'),()=>navigate('candidates'),true);
   }
 }
-function renderCandidates(parent,rows,contests) {
+function safeExternalLink(parent,url,label){
+  const target=safePhoto(url);
+  if(!target)return;
+  const a=node('a',label,parent);
+  a.href=target;
+  a.target='_blank';
+  a.rel='noopener noreferrer';
+  a.referrerPolicy='no-referrer';
+  return a;
+}
+function renderArtistProfile(parent,profile) {
+  if(!profile)return;
+  const section=node('section',null,parent,'artist-profile');
+  node('p',(tr('artistDisciplines')[profile.discipline]||profile.discipline)+' • '+profile.country,section,'price');
+  node('p',profile.bio,section,'muted');
+  if(profile.media_type==='video'){
+    safeExternalLink(section,profile.video_url,tr('watchPerformance'));
+  }else if(Array.isArray(profile.work_urls)){
+    const works=node('div',null,section);
+    for(const [i,url] of profile.work_urls.slice(0,5).entries()){
+      const link=safeExternalLink(works,url,tr('artwork')+' '+(i+1));
+      if(link)photo(link,url,tr('artwork')+' '+(i+1));
+    }
+  }
+}
+function renderCandidates(parent,rows,contests,artists=[]) {
+  const artistById=new Map(artists.map(a=>[String(a.candidate_id),a]));
   const active=new Map(contests.map(c=>[String(c.id),c]));
   const visible=rows.filter(c=>active.has(String(c.contest_id)));
   if(!visible.length){
@@ -700,6 +860,7 @@ function renderCandidates(parent,rows,contests) {
     photo(p,row.photo_url,row.name);
     node('h2',row.name,p);
     node('p',c.name,p,'muted');
+    renderArtistProfile(p,artistById.get(String(row.id)));
     node('p',money(c.vote_price,c.currency)+tr('perVote'),p,'price');
     const label=node('label',tr('voteQty'),p,'vote-label');
     node('br',null,label);
@@ -809,9 +970,9 @@ function renderResults(parent,rows) {
 function field(parent,labelText,id,type='text'){
   const label=node('label',labelText,parent,'field');
   label.htmlFor=id;
-  const input=node(type==='select'?'select':'input',null,label);
+  const input=node(type==='select'?'select':type==='textarea'?'textarea':'input',null,label);
   input.id=id;
-  if(type!=='select')input.type=type;
+  if(type!=='select'&&type!=='textarea')input.type=type;
   return input;
 }
 function fileToBase64(file){
@@ -829,6 +990,7 @@ function registrationSuccess(parent){
   if(registrationWarning&&registrationHadPhoto){
     node('p',tr('photoWarning'),p,'notice');
   }
+  if(registrationMediaWarning)node('p',tr('artistMediaWarning'),p,'notice');
   const actions=node('div',null,p,'actions');
   button(actions,tr('registerAgain'),()=>openRegister());
   button(actions,tr('openContests'),()=>navigate('contests'),true);
@@ -838,6 +1000,7 @@ function registrationError(code){
     INVALID_NAME:'invalidName',
     INVALID_CONTEST:'invalidContest',
     INVALID_PHOTO:'invalidPhoto',
+    INVALID_ARTIST:'artistInvalid',
     CONSENT_REQUIRED:'consentRequired',
     CONTEST_CLOSED:'contestClosed',
     DUPLICATE:'duplicate',
@@ -872,6 +1035,53 @@ function renderRegister(parent,contests){
   name.required=true;
   name.maxLength=200;
   name.autocomplete='name';
+  const artistSection=node('fieldset',null,form,'artist-fields');
+  node('h3',tr('artistHeading'),artistSection);
+  node('p',tr('artistMediaIntro'),artistSection,'notice');
+  const country=field(artistSection,tr('artistCountry'),'regCountry');
+  country.maxLength=120;country.required=true;country.autocomplete='country-name';
+  const discipline=field(artistSection,tr('artistDiscipline'),'regDiscipline','select');
+  discipline.required=true;
+  discipline.append(new Option(tr('artistChooseDiscipline'),''));
+  for(const [key,label] of Object.entries(tr('artistDisciplines')))discipline.append(new Option(label,key));
+  const email=field(artistSection,tr('artistEmail'),'regEmail','email');
+  email.required=true;email.maxLength=254;email.autocomplete='email';
+  node('p',tr('artistEmailHint'),artistSection,'notice');
+  const bio=field(artistSection,tr('artistBio'),'regBio','textarea');
+  bio.required=true;bio.maxLength=1500;bio.rows=4;
+  const media=field(artistSection,tr('artistMedia'),'regMedia','select');
+  media.required=true;
+  media.append(new Option(tr('artistChooseMedia'),''),new Option(tr('artistVideo'),'video'),new Option(tr('artistImages'),'images'));
+  const videoWrap=node('div',null,artistSection);
+  node('p',tr('artistVideoHint'),videoWrap,'notice');
+  const video=field(videoWrap,tr('artistVideoUrl'),'regVideo','url');
+  video.maxLength=2048;video.required=true;
+  const workWrap=node('div',null,artistSection);
+  const workUrls=field(workWrap,tr('artistWorkUrls'),'regWorkUrls','textarea');
+  workUrls.rows=4;workUrls.maxLength=10244;
+  const workFiles=field(workWrap,tr('artistWorkFiles'),'regWorkFiles','file');
+  workFiles.multiple=true;workFiles.accept='image/jpeg,image/png,image/webp';
+  node('p',tr('artistPhotoHint'),workWrap,'notice');
+  const ruleLabel=node('label',null,artistSection,'consent');
+  const ruleConsent=node('input',null,ruleLabel);
+  ruleConsent.id='regArtistConsent';ruleConsent.type='checkbox';ruleConsent.required=true;
+  node('span',tr('artistRules'),ruleLabel);
+  const selectedContest=()=>contests.find(c=>String(c.id)===contest.value);
+  function updateArtist(){
+    const artist=selectedContest()?.artist_registration===true;
+    artistSection.hidden=!artist;
+    artistSection.disabled=!artist;
+    for(const el of artistSection.querySelectorAll('input,select,textarea'))el.disabled=!artist;
+    videoWrap.hidden=!artist||media.value!=='video';
+    workWrap.hidden=!artist||media.value!=='images';
+    video.disabled=videoWrap.hidden;
+    workUrls.disabled=workWrap.hidden;
+    workFiles.disabled=workWrap.hidden;
+    name.parentElement.firstChild.textContent=artist?tr('artistName'):tr('name');
+  }
+  contest.onchange=updateArtist;
+  media.onchange=updateArtist;
+  updateArtist();
   const url=field(form,tr('photoUrl'),'regPhotoUrl','url');
   url.maxLength=2048;
   const file=field(form,tr('file'),'regPhotoFile','file');
@@ -920,6 +1130,30 @@ function renderRegister(parent,contests){
       return;
     }
     const f=file.files[0];
+    const isArtist=selectedContest()?.artist_registration===true;
+    let artistData=null, selectedWorks=[];
+    if(isArtist){
+      if(!country.value.trim()||!discipline.value||!email.value.trim()||!bio.value.trim()||!ruleConsent.checked){
+        status(tr('artistInvalid'),'error');return;
+      }
+      const mediaType=media.value;
+      const videoUrl=mediaType==='video'?safePhoto(video.value.trim()):null;
+      const urls=mediaType==='images'?workUrls.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean):[];
+      const normalized=urls.map(safePhoto);
+      selectedWorks=mediaType==='images'?Array.from(workFiles.files):[];
+      if((mediaType==='video'&&!videoUrl)||(mediaType==='images'&&(
+          urls.length+selectedWorks.length<1||urls.length+selectedWorks.length>5||
+          normalized.some(v=>!v)||selectedWorks.some(v=>!PHOTO_TYPES.includes(v.type)||v.size<=0||v.size>MAX_PHOTO)))||
+          !['video','images'].includes(mediaType)){
+        status(tr('artistInvalid'),'error');return;
+      }
+      if((f?.size||0)+selectedWorks.reduce((n,v)=>n+v.size,0)>MAX_PHOTO){
+        status(tr('artistPhotoHint'),'error');return;
+      }
+      artistData={country:country.value.trim(),discipline:discipline.value,contact_email:email.value.trim(),
+        bio:bio.value.trim(),media_type:mediaType,video_url:videoUrl,
+        work_urls:normalized,work_photos:[],rules_consent:true};
+    }
     const photoUrl=f?null:safePhoto(url.value.trim());
     if(!f&&url.value.trim()&&!photoUrl){
       status(tr('invalidPhoto'),'error');
@@ -931,13 +1165,14 @@ function renderRegister(parent,contests){
     }
     setFormLock(true);
     send.disabled=true;
-    for(const el of form.querySelectorAll('input,select')){
+    for(const el of form.querySelectorAll('input,select,textarea')){
       el.disabled=true;
     }
     send.textContent=tr('sending');
     status(tr('sending'));
     try{
       const image=f?{mime:f.type,base64:await fileToBase64(f)}:null;
+      if(artistData)artistData.work_photos=await Promise.all(selectedWorks.map(async f=>({mime:f.type,base64:await fileToBase64(f)})));
       registrationHadPhoto=!!(f||photoUrl);
       const response=await fetch('/api/register-candidate',{
         method:'POST',
@@ -947,7 +1182,8 @@ function renderRegister(parent,contests){
           name:candidateName,
           photo_url:photoUrl,
           photo:image,
-          consent:true
+          consent:true,
+          ...(artistData?{artist:artistData}:{})
         })
       });
       const data=await response.json();
@@ -957,6 +1193,7 @@ function renderRegister(parent,contests){
       }
       registrationComplete=true;
       registrationWarning=!!data.photo_warning;
+      registrationMediaWarning=!!data.media_warning;
       status('');
       registrationSuccess(parent);
     }catch{
@@ -964,9 +1201,10 @@ function renderRegister(parent,contests){
     }finally{
       setFormLock(false);
       if(!registrationComplete){
-        for(const el of form.querySelectorAll('input,select')){
+        for(const el of form.querySelectorAll('input,select,textarea')){
           el.disabled=false;
         }
+        updateArtist();
         url.disabled=!!file.files[0];
         send.disabled=false;
         send.textContent=tr('send');
@@ -993,19 +1231,19 @@ async function show(p){
   status(tr('loading'));
   try{
     if(p==='contests'||p==='register'){
-      const contests=await activeContests();
+      const contests=await contestDirectory();
       if(!isCurrent(id,p))return;
       if(p==='contests'){
         renderContests(parent,contests);
       }else{
-        renderRegister(parent,contests);
+        renderRegister(parent,contests.filter(c=>c.registration_available===true));
       }
     }else if(p==='candidates'){
-      const [rows,contests]=await Promise.all([
-        approvedCandidates(),activeContests()
+      const [rows,contests,artists]=await Promise.all([
+        approvedCandidates(),activeContests(),publicArtists()
       ]);
       if(!isCurrent(id,p))return;
-      renderCandidates(parent,rows,contests);
+      renderCandidates(parent,rows,contests,artists);
     }else if(p==='results'){
       const rows=await fetchResults();
       if(!isCurrent(id,p))return;
