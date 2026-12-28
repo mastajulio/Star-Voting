@@ -10,7 +10,7 @@ module.exports = async function (req, res) {
   const clientId = process.env.PAYPAL_CLIENT_ID;
   const clientSecret = process.env.PAYPAL_CLIENT_SECRET;
 
-  const paypal = 'https://api-m.sandbox.paypal.com';
+  const paypal = 'https://api-m.paypal.com';
 
   if (!clientId || !clientSecret) {
     return res.status(503).json({
@@ -42,8 +42,7 @@ module.exports = async function (req, res) {
           Authorization: 'Basic ' + Buffer.from(
             clientId + ':' + clientSecret
           ).toString('base64'),
-          'Content-Type':
-            'application/x-www-form-urlencoded'
+          'Content-Type': 'application/x-www-form-urlencoded'
         },
         body: 'grant_type=client_credentials'
       }
@@ -60,36 +59,24 @@ module.exports = async function (req, res) {
       'Content-Type': 'application/json'
     };
 
-    const orderUrl =
-      paypal + '/v2/checkout/orders/' + orderId;
-
-    const orderResponse = await fetch(
-      orderUrl,
-      { headers }
-    );
+    const orderUrl = paypal + '/v2/checkout/orders/' + orderId;
+    const orderResponse = await fetch(orderUrl, { headers });
 
     if (!orderResponse.ok) {
       throw new Error('PayPal order lookup failed');
     }
 
     let order = await orderResponse.json();
-
     const units = order.purchase_units || [];
 
-    if (
-      units.length !== 1 ||
-      order.intent !== 'CAPTURE'
-    ) {
+    if (units.length !== 1 || order.intent !== 'CAPTURE') {
       return res.status(400).json({
         error: 'Invalid PayPal order'
       });
     }
 
     const unit = units[0];
-
-    const metadata = String(
-      unit.custom_id || ''
-    ).split(':');
+    const metadata = String(unit.custom_id || '').split(':');
 
     const uuid =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,7 +87,7 @@ module.exports = async function (req, res) {
 
     if (
       metadata.length !== 5 ||
-      metadata[0] !== 'sv-test' ||
+      metadata[0] !== 'sv-live' ||
       !uuid.test(metadata[1]) ||
       !uuid.test(metadata[2]) ||
       !Number.isSafeInteger(quantity) ||
@@ -146,10 +133,7 @@ module.exports = async function (req, res) {
       );
 
       if (!captureResponse.ok) {
-        const retryResponse = await fetch(
-          orderUrl,
-          { headers }
-        );
+        const retryResponse = await fetch(orderUrl, { headers });
 
         if (!retryResponse.ok) {
           throw new Error('PayPal capture failed');
@@ -189,13 +173,11 @@ module.exports = async function (req, res) {
     });
 
   } catch (error) {
-    console.error(
-      'PayPal capture error:',
-      error.message
-    );
+    console.error('PayPal capture error:', error.message);
 
     return res.status(500).json({
       error: 'PayPal capture connection error'
     });
   }
 };
+
