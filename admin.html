@@ -39,6 +39,9 @@
     nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}
     nav a{font-size:14px;border:1px solid var(--border);padding:7px 10px;border-radius:8px;text-decoration:none}
     .count{font-size:18px;font-weight:bold}
+    .artist-review{border-top:1px solid #414b63;margin-top:12px;padding-top:12px}
+    .artist-review p{white-space:pre-wrap}
+    .private-contact{background:#202d49;padding:10px;border-radius:8px;overflow-wrap:anywhere}
     footer{text-align:center;padding:16px}
     @media(max-width:480px){body{padding:12px}.panel{padding:14px}.row{grid-template-columns:1fr}}
   </style>
@@ -109,7 +112,8 @@ const IMAGE_TYPES = {
 };
 const $ = id => document.getElementById(id);
 let authorized = false, adminId = null, busy = false, generation = 0;
-let contests = [], candidates = [];
+let contests = [], candidates = [], artistProfiles = new Map();
+const ART_DISCIPLINES={singing:'Chant',music:'Musique',painting:'Peinture',dance:'Danse',photography:'Photographie',theater:'Théâtre',sculpture:'Sculpture',other:'Autre discipline artistique'};
 
 function msg(s, kind = '') {
   $('message').textContent = s;
@@ -149,6 +153,7 @@ function reset() {
   adminId = null;
   contests = [];
   candidates = [];
+  artistProfiles = new Map();
   $('dashboard').hidden = true;
   $('nav').hidden = true;
   $('login').hidden = false;
@@ -283,11 +288,23 @@ function renderContests() {
     el('h3', x.name, p);
     if (x.description) el('p', x.description, p);
     el('p', x.vote_price + ' ' + x.currency + ' / vote', p).className = 'count';
-    el('span', x.active ? 'Ouvert' : 'Fermé', p).className = 'badge ' + (x.active ? 'on' : 'off');
-    button(p, x.active ? 'Fermer le concours' : 'Ouvrir le concours', async () => {
-      if (!confirm('Confirmer le changement de statut du concours ?')) return false;
+    el('span', x.active ? 'Votes ouverts' : 'Votes fermés', p).className = 'badge ' + (x.active ? 'on' : 'off');
+    if(x.artist_registration){
+      el('p','Concours artistique : inscriptions et votes sont deux périodes distinctes.',p).className='hint';
+      el('span',x.registration_open?'Inscriptions ouvertes':'Inscriptions fermées',p).className='badge '+(x.registration_open?'on':'off');
+      const reg=button(p,x.registration_open?'Fermer les inscriptions':'Ouvrir les inscriptions',async()=>{
+        if(x.active)throw Error('Fermez les votes avant d’ouvrir les inscriptions.');
+        if(!confirm(x.registration_open?'Fermer les inscriptions ?':'Ouvrir les inscriptions gratuites ? Les votes resteront fermés.'))return false;
+        check(await db.from('contests').update({registration_open:!x.registration_open}).eq('id',x.id).select('id').single());
+      },x.registration_open);
+      reg.disabled=!!x.active;
+    }
+    const vote=button(p, x.active ? 'Fermer le concours' : 'Ouvrir les votes', async () => {
+      if(x.artist_registration&&x.registration_open)throw Error('Fermez d’abord les inscriptions.');
+      if (!confirm(x.active?'Fermer les votes ?':'Ouvrir les votes payants du concours ?')) return false;
       check(await db.from('contests').update({active:!x.active}).eq('id',x.id).select('id').single());
     }, x.active);
+    vote.disabled=!!(x.artist_registration&&x.registration_open);
     if (String(x.currency).toLowerCase() === 'usd') {
       const d = el('details', '', p);
       el('summary', 'Modifier le concours', d);
@@ -328,6 +345,79 @@ function candidateForm(parent, x) {
     } finally { b.disabled = false; }
   };
 }
+function artistComplete(a){
+  return !!(a&&a.country&&a.contact_email&&a.bio&&ART_DISCIPLINES[a.discipline]&&
+    (a.media_type==='video'?a.video_url:a.media_type==='images'&&
+      Array.isArray(a.work_urls)&&a.work_urls.length>0&&a.work_urls.length===a.expected_work_count));
+}
+function artistLink(parent,label,url){
+  try {
+    const safe=safePhotoURL(url);if(!safe)return;
+    const line=el('p',null,parent);
+    const a=el('a',label,line);
+    a.href=safe;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+  }catch{}
+}
+function renderArtistReview(parent,a){
+  const r=el('section',null,parent);r.className='artist-review';
+  el('h3','Présentation artistique',r);
+  if(!a){el('p','Dossier artistique non renseigné. Utilisez le formulaire ci-dessous avant approbation.',r).className='hint';return;}
+  el('p',(ART_DISCIPLINES[a.discipline]||a.discipline)+' • '+a.country,r);
+  el('p',a.bio,r);
+  el('p','E-mail confidentiel : '+a.contact_email,r).className='private-contact';
+  if(a.media_type==='video')artistLink(r,'Ouvrir la vidéo de prestation',a.video_url);
+  else for(const [i,url] of (a.work_urls||[]).entries())artistLink(r,'Voir l’œuvre '+(i+1),url);
+  el('p',artistComplete(a)?'Présentation reçue — vérifiez le contenu, les droits et la conformité avant approbation.':'Présentation incomplète — contactez l’artiste avant approbation.',r).className='hint';
+}
+function artistProfileForm(parent,x,a){
+  const d=el('details',null,parent);
+  el('summary','Compléter / corriger le dossier artistique',d);
+  if(x.approved){
+    el('p','Retirez d’abord l’approbation pour modifier ce dossier.',d).className='hint';return;
+  }
+  const form=el('form',null,d);
+  const country=field(form,'Pays de résidence','country',a?.country);
+  country.required=true;country.maxLength=120;
+  const label=el('label','Discipline artistique',form);
+  const discipline=el('select',null,label);
+  discipline.required=true;discipline.append(new Option('Choisir une discipline',''));
+  for(const [key,text] of Object.entries(ART_DISCIPLINES))discipline.append(new Option(text,key));
+  discipline.value=a?.discipline||'';
+  const email=field(form,'E-mail confidentiel','contact_email',a?.contact_email,'email');
+  email.required=true;email.maxLength=254;
+  const bio=field(form,'Biographie','bio',a?.bio,'textarea');
+  bio.required=true;bio.maxLength=1500;
+  const mediaLabel=el('label','Format de la présentation',form);
+  const media=el('select',null,mediaLabel);
+  media.append(new Option('Vidéo (lien HTTPS)','video'),new Option('Photos (1 à 5 liens HTTPS)','images'));
+  media.value=a?.media_type||'video';
+  const video=field(form,'Lien vidéo HTTPS','video_url',a?.video_url,'url');
+  video.maxLength=2048;
+  const work=field(form,'Liens HTTPS vers les œuvres (un par ligne)','work_urls',(a?.work_urls||[]).join('\n'),'textarea');
+  work.maxLength=10244;
+  function sync(){video.disabled=media.value!=='video';video.required=!video.disabled;video.parentElement.hidden=video.disabled;
+    work.disabled=media.value!=='images';work.required=!work.disabled;work.parentElement.hidden=work.disabled;}
+  media.onchange=sync;sync();
+  const consentLabel=el('label','Je confirme avoir vérifié les droits et l’autorisation de publication auprès de l’artiste.',form);
+  const consent=el('input',null,consentLabel);consent.type='checkbox';consent.required=true;consent.style.width='24px';
+  const save=el('button','Enregistrer le dossier artistique',form);
+  form.onsubmit=async e=>{
+    e.preventDefault();if(!authorized||busy)return;
+    save.disabled=true;
+    try{await action(async()=>{
+      if(!consent.checked)throw Error('Vérification des autorisations obligatoire.');
+      const videoUrl=media.value==='video'?safePhotoURL(video.value):null;
+      const workUrls=media.value==='images'?work.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean).map(safePhotoURL):[];
+      if((media.value==='video'&&!videoUrl)||(media.value==='images'&&(!workUrls.length||workUrls.length>5)))throw Error('Une vidéo ou 1 à 5 liens photo sont obligatoires.');
+      const result=check(await db.rpc('star_voting_admin_save_artist',{
+        p_candidate_id:x.id,p_country:country.value.trim(),p_discipline:discipline.value,
+        p_contact_email:email.value.trim(),p_bio:bio.value.trim(),p_media_type:media.value,
+        p_video_url:videoUrl,p_work_urls:workUrls,p_consent:true
+      }));
+      if(!result?.ok)throw Error('Dossier non enregistré.');
+    });}finally{save.disabled=false;}
+  };
+}
 function renderCandidates() {
   const box = $('candidates');
   box.replaceChildren();
@@ -344,12 +434,21 @@ function renderCandidates() {
     const p = el('article', '', box);
     renderPhoto(p, x.photo_url, x.name);
     el('h3', x.name, p);
-    el('p', contests.find(t => String(t.id) === String(x.contest_id))?.name || 'Concours inconnu', p).className = 'muted';
+    const contest=contests.find(t => String(t.id) === String(x.contest_id));
+    el('p',contest?.name || 'Concours inconnu', p).className = 'muted';
     el('span', x.approved ? 'Approuvé' : 'En attente / retiré', p).className = 'badge ' + (x.approved ? 'on' : 'off');
-    button(p, x.approved ? 'Retirer l’approbation' : 'Approuver', async () => {
+    const artist=artistProfiles.get(String(x.id));
+    if(contest?.artist_registration)renderArtistReview(p,artist);
+    const approve=button(p, x.approved ? 'Retirer l’approbation' : 'Approuver', async () => {
       if (x.approved && !confirm('Retirer l’approbation sans effacer les votes existants ?')) return false;
+      if(!x.approved&&contest?.artist_registration){
+        if(!artistComplete(artist))throw Error('Dossier artistique incomplet.');
+        if(!confirm('Confirmez-vous que la présentation respecte le règlement et les autorisations de publication ?'))return false;
+      }
       check(await db.from('candidates').update({approved:!x.approved}).eq('id',x.id).select('id').single());
     }, x.approved);
+    if(!x.approved&&contest?.artist_registration&&!artistComplete(artist))approve.disabled=true;
+    if(contest?.artist_registration)artistProfileForm(p,x,artist);
     const d = el('details', '', p);
     el('summary', 'Modifier le candidat', d);
     candidateForm(d, x);
@@ -373,14 +472,16 @@ function renderResults(r) {
 async function load() {
   if (!authorized) return;
   const currentGeneration = generation;
-  const [a,b,c] = await Promise.all([
-    db.from('contests').select('id,name,description,vote_price,currency,active'),
+  const [a,b,c,d] = await Promise.all([
+    db.from('contests').select('id,name,description,vote_price,currency,active,artist_registration,registration_open'),
     db.from('candidates').select('id,contest_id,name,photo_url,approved'),
-    db.from('vote_results').select('candidate_id,contest_id,name,total_votes')
+    db.from('vote_results').select('candidate_id,contest_id,name,total_votes'),
+    db.rpc('star_voting_admin_artists')
   ]);
   if (!authorized || generation !== currentGeneration) return;
   contests = check(a) || [];
   candidates = check(b) || [];
+  artistProfiles = new Map((check(d)||[]).map(a=>[String(a.candidate_id),a]));
   $('stats').textContent = 'Concours : ' + contests.length + ' | Candidats : ' + candidates.length +
     ' | En attente / retirés : ' + candidates.filter(x => !x.approved).length;
   renderContests();
