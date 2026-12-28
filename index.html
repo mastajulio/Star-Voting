@@ -54,6 +54,24 @@ form button{width:100%}
 .result-votes{font-weight:bold;color:var(--gold);white-space:nowrap}
 .status{font-size:14px;margin:12px 0;min-height:1.5em}
 footer{padding:28px;color:#a3acc0;font-size:14px}
+.footer-legal{max-width:960px;margin:0 auto 20px;padding:14px 0 20px;border-bottom:1px solid #45516b}
+.legal-links{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px}
+button.legal-link{background:transparent;color:var(--gold);font:inherit;text-decoration:underline;text-underline-offset:3px;border:0;border-radius:5px;padding:8px 5px;min-height:44px;width:auto}
+.footer-contact a,.legal-dialog a{color:var(--gold);overflow-wrap:anywhere;text-underline-offset:3px}
+a:focus-visible{outline:3px solid #7cc2ff;outline-offset:3px}
+.footer-contact{margin:8px 0 2px}
+.payment-trust{margin-top:22px;font-size:14px;color:var(--muted)}
+.legal-info{font-size:14px;color:var(--muted);margin:12px 0;text-align:center}
+.legal-dialog{width:min(720px,calc(100% - 24px));max-height:calc(100% - 24px);max-height:90dvh;padding:0;border:1px solid var(--line);border-radius:15px;background:var(--panel);color:var(--text);text-align:left;overflow:auto;overscroll-behavior:contain}
+.legal-dialog::backdrop{background:rgba(0,0,0,.76)}
+.legal-heading{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;background:var(--panel);border-bottom:1px solid #46516b;z-index:1}
+.legal-heading h2{margin:0;font-size:clamp(19px,4vw,24px)}
+.legal-heading button{flex-shrink:0}
+.legal-body{padding:18px 22px 24px;overflow-wrap:anywhere}
+.legal-body section{margin:20px 0}
+.legal-body h3{margin-bottom:8px}
+.legal-body p{line-height:1.65}
+@media(max-width:480px){.legal-heading{padding:12px}.legal-heading button{font-size:13px;padding:9px 12px}.legal-body{padding:14px}.legal-dialog{max-height:95dvh}}
 @media(max-width:480px){nav button{font-size:13px;padding:10px 12px}.card{padding:17px}.result-row{gap:8px}}
 </style>
 </head>
@@ -73,11 +91,26 @@ footer{padding:28px;color:#a3acc0;font-size:14px}
   <div id="content"></div>
 </main>
 <footer>
+  <div class="footer-legal">
+    <div class="legal-links">
+      <button type="button" id="footerTerms" class="legal-link">Conditions générales d’utilisation</button>
+      <button type="button" id="footerPrivacy" class="legal-link">Politique de confidentialité</button>
+      <button type="button" id="footerRefund" class="legal-link">Politique de remboursement</button>
+    </div>
+    <p class="footer-contact"><span id="footerContact">Contact et assistance</span> : <a href="mailto:starvoting.arena@gmail.com">starvoting.arena@gmail.com</a></p>
+  </div>
   <button class="secondary" onclick="location.href='admin.html'">
     🔐 Administrateur / Admin
   </button>
-  <p style="margin-top:20px">© 2026 STAR VOTING</p>
+  <p id="footerCopyright" style="margin-top:20px">© 2026 STAR VOTING — Tous droits réservés.</p>
 </footer>
+<dialog id="legalDialog" class="legal-dialog" aria-labelledby="legalTitle">
+  <div class="legal-heading">
+    <h2 id="legalTitle"></h2>
+    <button type="button" id="legalClose" class="secondary" autofocus>Fermer</button>
+  </div>
+  <div id="legalBody" class="legal-body"></div>
+</dialog>
 <script>
 'use strict';
 
@@ -153,7 +186,14 @@ const T = {
   refreshError:'Actualisation momentanément indisponible. Les derniers résultats restent affichés.',
   paymentNotice:'Attention : les paiements peuvent entraîner un débit réel.',
   discard:'Attention : les informations saisies dans le formulaire seront perdues. Continuer ?',
-  retry:'Réessayer'
+  retry:'Réessayer',
+  legalContact:'Contact et assistance',
+  legalClose:'Fermer',
+  legalVersion:'Version du 28 décembre 2026',
+  legalCopyright:'© 2026 STAR VOTING — Tous droits réservés.',
+  legalPayment:'Avant de payer, consultez les conditions d’utilisation et la politique de remboursement.',
+  legalRegistration:'Avant de transmettre vos informations, consultez les conditions d’utilisation et la politique de confidentialité.',
+  paymentTrust:'Paiements sécurisés via Stripe et PayPal.'
  },
  en:{
   nav:['Home','Contests','Candidates','Results','Register'],
@@ -209,8 +249,237 @@ const T = {
   refreshError:'Refresh temporarily unavailable. Last results are still displayed.',
   paymentNotice:'Payments may result in a real charge.',
   discard:'Your form entries will be lost. Continue?',
-  retry:'Try again'
+  retry:'Try again',
+  legalContact:'Contact and support',
+  legalClose:'Close',
+  legalVersion:'Version dated December 28, 2026',
+  legalCopyright:'© 2026 STAR VOTING — All rights reserved.',
+  legalPayment:'Before paying, review the Terms of Use and Refund Policy.',
+  legalRegistration:'Before submitting your information, review the Terms of Use and Privacy Policy.',
+  paymentTrust:'Secure payments through Stripe and PayPal.'
  }
+};
+
+// Legal and privacy information; these documents are displayed without leaving a form.
+const LEGAL = {
+  "fr": {
+    "terms": {
+      "title": "Conditions générales d’utilisation",
+      "sections": [
+        [
+          "1. La plateforme et son organisateur",
+          "STAR VOTING est une plateforme de concours et de votes payants, notamment pour les concours de beauté, de talent et autres compétitions. Son organisateur indépendant peut être contacté à starvoting.arena@gmail.com pour toute question relative aux présentes conditions. Les règles particulières de chaque concours doivent être consultées avant de participer ou de voter."
+        ],
+        [
+          "2. Inscriptions et candidatures",
+          "Une candidature peut être soumise pour un concours ouvert. Toute publication de candidature nécessite l’approbation de l’organisateur. Le candidat ou la personne qui soumet sa candidature doit fournir des informations exactes et disposer des autorisations nécessaires pour utiliser et publier le nom, la photo et les autres éléments transmis. La participation ne garantit ni la sélection ni l’obtention d’un prix. Pour les mineurs, les autorisations et conditions légales applicables ainsi que les règles du concours doivent être respectées ; contactez l’organisateur avant de soumettre les données d’un mineur."
+        ],
+        [
+          "3. Votes et paiements",
+          "Il est possible de voter sans créer de compte. Le prix d’un vote et la devise sont indiqués sur la fiche du concours ou du candidat. Le montant final est présenté lors du paiement. Plusieurs achats de votes sont possibles dans un concours ouvert ; l’interface accepte de 1 à 10 000 votes par commande. Les paiements sont effectués par Stripe ou PayPal, selon les moyens disponibles. Utilisez uniquement un moyen de paiement que vous êtes autorisé à utiliser. Les votes ne sont comptabilisés qu’après confirmation et traitement du paiement."
+        ],
+        [
+          "4. Résultats des concours",
+          "Les résultats affichés sont actualisés régulièrement. Un délai peut survenir entre le paiement et l’affichage des votes ; les résultats peuvent être corrigés si une erreur, une fraude ou une opération invalidée est constatée. Le classement affiché avant la clôture du concours ne garantit pas le résultat final. Les règles particulières du concours définissent notamment sa période de vote, son mode de classement et ses éventuelles récompenses."
+        ],
+        [
+          "5. Utilisation loyale",
+          "Il est interdit d’utiliser des données ou des moyens de paiement sans autorisation, de manipuler les résultats, de contourner les protections de la plateforme, de transmettre des contenus illicites ou de perturber le service. L’organisateur peut examiner les incidents, refuser ou retirer les candidatures non conformes et invalider les votes irréguliers dans le respect des règles applicables et des droits des utilisateurs."
+        ],
+        [
+          "6. Remboursements",
+          "Les votes payés et correctement comptabilisés sont définitifs, sauf erreur technique, paiement en double, annulation du concours ou obligation légale de remboursement. Pour demander un remboursement, consultez la politique de remboursement et contactez l’assistance."
+        ],
+        [
+          "7. Disponibilité et droits des utilisateurs",
+          "Le site peut être temporairement indisponible en cas de maintenance ou d’incident technique. En cas de problème de paiement ou de vote, contactez l’assistance avant de renouveler l’opération. Les présentes conditions ne limitent pas les droits impératifs dont vous bénéficiez au titre de la loi applicable, y compris vos droits en matière de consommation."
+        ]
+      ],
+      "related": [
+        "privacy",
+        "refund"
+      ]
+    },
+    "privacy": {
+      "title": "Politique de confidentialité",
+      "sections": [
+        [
+          "1. Contact et responsables du traitement",
+          "La plateforme STAR VOTING traite les données nécessaires à l’organisation des concours et des votes. Pour toute question sur vos données, vous pouvez contacter l’organisateur à starvoting.arena@gmail.com."
+        ],
+        [
+          "2. Données traitées",
+          "Candidatures : nom du candidat, concours choisi, photo ou lien HTTPS fourni et confirmation d’autorisation de publication. Votes : candidat et concours concernés, nombre de votes, prix, informations nécessaires au suivi du paiement (par exemple une référence de transaction et son statut). Assistance : les informations que vous choisissez de transmettre par courrier électronique. L’hébergement et les services techniques peuvent également traiter des données de connexion, notamment des adresses IP et des journaux techniques."
+        ],
+        [
+          "3. Utilisation des données",
+          "Ces données servent à recevoir et examiner les candidatures, publier celles qui sont approuvées, traiter et vérifier les paiements, comptabiliser les votes, afficher les résultats, répondre aux demandes d’assistance, prévenir les abus et respecter les obligations légales. Lorsque la loi l’exige, le traitement est fondé, selon la finalité, sur votre consentement, l’exécution du service demandé, les obligations légales ou les intérêts légitimes liés à la sécurité et au fonctionnement du service."
+        ],
+        [
+          "4. Informations publiques et photos",
+          "Les noms et les photos des candidats approuvés peuvent être affichés publiquement, ainsi que leurs résultats. Une photo importée peut être accessible à toute personne disposant de son lien, même avant l’approbation de la candidature. Une photo hébergée par un tiers est également soumise aux règles de cet hébergeur. Ne transmettez pas de données ou de photos que vous n’êtes pas autorisé à publier."
+        ],
+        [
+          "5. Paiements et prestataires",
+          "Les paiements sont réalisés sur les pages de Stripe ou PayPal. Les données de carte bancaire et les identifiants PayPal ne sont pas saisis directement dans le formulaire de STAR VOTING. Ces prestataires traitent les informations nécessaires au paiement selon leurs propres politiques de confidentialité. Les données nécessaires au service peuvent être traitées par les prestataires techniques, notamment Vercel pour l’hébergement et Supabase pour la base de données et le stockage."
+        ],
+        [
+          "6. Stockage local et services externes",
+          "Le site enregistre votre préférence de langue dans le stockage local du navigateur. Vous pouvez effacer ce réglage dans votre navigateur. Les prestataires de paiement et les sites qui hébergent des photos externes peuvent utiliser leurs propres technologies de suivi ou cookies."
+        ],
+        [
+          "7. Conservation, sécurité et transferts",
+          "Les données sont conservées le temps nécessaire à la gestion des concours, aux demandes d’assistance, à la prévention des abus et au respect des obligations légales, comptables et de règlement des litiges. Les données peuvent être traitées aux États-Unis ou dans d’autres pays où les prestataires opèrent ; les exigences légales applicables aux transferts de données doivent être respectées. Des mesures de protection sont mises en œuvre pour limiter l’accès non autorisé, mais aucun service en ligne ne peut garantir une sécurité absolue."
+        ],
+        [
+          "8. Vos droits et les données des mineurs",
+          "Selon la législation applicable, vous pouvez demander l’accès, la rectification, l’effacement, la limitation ou la portabilité de vos données, vous opposer à certains traitements, retirer un consentement ou déposer une réclamation auprès de l’autorité compétente. Pour exercer vos droits, contactez l’assistance. Une vérification de votre identité peut être nécessaire. L’effacement peut être limité par les obligations légales et la conservation des justificatifs de transaction. Si vous constatez que les données d’un enfant ont été soumises sans les autorisations requises, contactez-nous afin que la situation soit examinée."
+        ]
+      ],
+      "related": [
+        "terms",
+        "refund"
+      ]
+    },
+    "refund": {
+      "title": "Politique de remboursement",
+      "sections": [
+        [
+          "1. Règle générale",
+          "Les votes payés et correctement comptabilisés sont définitifs, sauf erreur technique, paiement en double, annulation du concours ou obligation légale de remboursement. Un changement d’avis après l’enregistrement correct des votes n’ouvre pas, à lui seul, droit à un remboursement, sous réserve des droits légaux applicables."
+        ],
+        [
+          "2. Situations ouvrant droit à un examen de remboursement",
+          "Une erreur technique empêchant l’enregistrement correct de votes payés, un double débit pour une même commande, l’annulation du concours concerné ou une autre situation dans laquelle la loi impose un remboursement. Un achat volontaire supplémentaire de votes n’est pas, à lui seul, un double paiement. Si le paiement est indiqué comme réussi mais que le compteur ne s’est pas encore actualisé, n’effectuez pas de nouveau paiement : contactez d’abord l’assistance."
+        ],
+        [
+          "3. Comment faire une demande",
+          "Écrivez à starvoting.arena@gmail.com avec le nom du concours et du candidat, la date du paiement, le montant, la devise, le prestataire utilisé et la référence de la transaction, si disponible. Décrivez le problème rencontré. Ne communiquez jamais votre mot de passe, le numéro complet de votre carte bancaire ni son code de sécurité."
+        ],
+        [
+          "4. Vérification et traitement",
+          "L’organisateur examine les justificatifs et vérifie l’état du paiement et des votes. Lorsque le remboursement est dû, il est traité dans la mesure du possible vers le moyen de paiement d’origine par le prestataire concerné. Le délai d’apparition des fonds dépend du prestataire et de votre établissement financier, sans préjudice des délais légaux obligatoires. Les votes correspondant à un paiement remboursé ou invalidé peuvent être retirés des résultats conformément aux règles applicables."
+        ],
+        [
+          "5. Droits légaux",
+          "Cette politique ne supprime ni ne restreint les droits au remboursement, à la rétractation ou à la contestation d’un paiement qui vous sont accordés obligatoirement par la législation applicable."
+        ]
+      ],
+      "related": [
+        "terms",
+        "privacy"
+      ]
+    }
+  },
+  "en": {
+    "terms": {
+      "title": "Terms of Use",
+      "sections": [
+        [
+          "1. The platform and its organizer",
+          "STAR VOTING is a contest and paid voting platform, including beauty, talent and other competitions. Its independent organizer can be contacted at starvoting.arena@gmail.com with questions about these terms. Review each contest’s specific rules before participating or voting."
+        ],
+        [
+          "2. Registration and candidate applications",
+          "Applications may be submitted for an open contest. Candidate profiles require the organizer’s approval before publication. The candidate or applicant must provide accurate information and have the necessary permissions to use and publish the submitted name, photo and other material. Participation does not guarantee selection or any prize. For minors, applicable legal permissions and conditions and the contest rules must be respected; contact the organizer before submitting a minor’s data."
+        ],
+        [
+          "3. Votes and payments",
+          "You can vote without creating an account. The price per vote and currency are displayed on the contest or candidate page. The final amount is presented at checkout. Multiple vote purchases are allowed in an open contest; the interface accepts 1 to 10,000 votes per order. Payments are made through Stripe or PayPal, depending on availability. Use only a payment method you are authorized to use. Votes are recorded only after the payment is confirmed and processed."
+        ],
+        [
+          "4. Contest results",
+          "Displayed results are refreshed regularly. There may be a delay between payment and the appearance of votes; results may be corrected if an error, fraud or invalidated transaction is identified. Rankings shown before a contest closes do not guarantee the final result. Each contest’s specific rules define details such as the voting period, ranking method and any prizes."
+        ],
+        [
+          "5. Fair use",
+          "You must not use data or payment methods without authorization, manipulate results, bypass platform safeguards, submit unlawful content or interfere with the service. The organizer may investigate incidents, reject or remove non-compliant applications and invalidate irregular votes in accordance with applicable rules and user rights."
+        ],
+        [
+          "6. Refunds",
+          "Paid votes that have been correctly recorded are final, except in cases of technical error, duplicate payment, contest cancellation or a legal refund obligation. To request a refund, consult the Refund Policy and contact support."
+        ],
+        [
+          "7. Availability and user rights",
+          "The site may be temporarily unavailable for maintenance or technical issues. If you experience a payment or voting problem, contact support before repeating the transaction. These terms do not limit any mandatory rights you have under applicable law, including consumer rights."
+        ]
+      ],
+      "related": [
+        "privacy",
+        "refund"
+      ]
+    },
+    "privacy": {
+      "title": "Privacy Policy",
+      "sections": [
+        [
+          "1. Contact and responsibility for data",
+          "The STAR VOTING platform processes data needed to organize contests and voting. For questions about your data, contact the organizer at starvoting.arena@gmail.com."
+        ],
+        [
+          "2. Data processed",
+          "Applications: candidate name, selected contest, supplied photo or HTTPS link and confirmation of permission to publish. Voting: candidate and contest, number of votes, price and information necessary to track payment (for example, a transaction reference and its status). Support: information you choose to provide by email. Hosting and technical services may also process connection data, including IP addresses and technical logs."
+        ],
+        [
+          "3. How we use data",
+          "This data is used to receive and review applications, publish approved profiles, process and verify payments, count votes, display results, respond to support requests, prevent abuse and comply with legal obligations. Where required by law, processing relies, depending on its purpose, on consent, performance of the requested service, legal obligations or legitimate interests related to service operation and security."
+        ],
+        [
+          "4. Public information and photos",
+          "Approved candidates’ names and photos may be publicly displayed, together with their results. An uploaded photo may be accessible to anyone with its link even before an application is approved. Photos hosted by third parties are also subject to those hosts’ rules. Do not submit data or photos that you are not authorized to publish."
+        ],
+        [
+          "5. Payments and providers",
+          "Payments take place on Stripe or PayPal checkout pages. Card details and PayPal login credentials are not entered directly into STAR VOTING’s form. These providers process the information needed for payment under their own privacy policies. Data necessary to provide the service may be processed by technical providers, including Vercel for hosting and Supabase for the database and storage."
+        ],
+        [
+          "6. Local storage and external services",
+          "The site saves your language preference in your browser’s local storage. You can clear this setting in your browser. Payment providers and websites hosting external photos may use their own tracking technologies or cookies."
+        ],
+        [
+          "7. Retention, security and transfers",
+          "Data is retained for as long as necessary to manage contests, handle support requests, prevent abuse and comply with legal, accounting and dispute-resolution obligations. Data may be processed in the United States or other countries where providers operate; applicable legal requirements for data transfers must be respected. Safeguards are used to limit unauthorized access, but no online service can guarantee absolute security."
+        ],
+        [
+          "8. Your rights and children’s data",
+          "Depending on applicable law, you may request access, correction, deletion, restriction or portability of your data, object to certain processing, withdraw consent or lodge a complaint with the relevant authority. To exercise your rights, contact support. Identity verification may be needed. Deletion may be limited by legal obligations and the need to retain transaction records. If you discover that a child’s data was submitted without the required permissions, contact us so the situation can be reviewed."
+        ]
+      ],
+      "related": [
+        "terms",
+        "refund"
+      ]
+    },
+    "refund": {
+      "title": "Refund Policy",
+      "sections": [
+        [
+          "1. General rule",
+          "Paid votes that have been correctly recorded are final, except in cases of technical error, duplicate payment, contest cancellation or a legal refund obligation. A change of mind after votes have been correctly recorded does not, by itself, entitle you to a refund, subject to applicable legal rights."
+        ],
+        [
+          "2. Situations eligible for refund review",
+          "A technical error preventing paid votes from being correctly recorded, a duplicate charge for the same order, cancellation of the relevant contest, or another situation in which the law requires a refund. An intentional additional purchase of votes is not, by itself, a duplicate payment. If your payment is shown as successful but the vote counter has not updated yet, do not pay again: contact support first."
+        ],
+        [
+          "3. How to request a refund",
+          "Email starvoting.arena@gmail.com with the contest and candidate name, payment date, amount, currency, payment provider and transaction reference, if available. Describe the issue. Never share your password, full card number or card security code."
+        ],
+        [
+          "4. Review and processing",
+          "The organizer reviews the supporting information and verifies payment and vote status. When a refund is owed, it is processed to the original payment method through the relevant provider where possible. The time for funds to appear depends on the provider and your financial institution, without prejudice to mandatory legal deadlines. Votes associated with a refunded or invalidated payment may be removed from results in accordance with applicable rules."
+        ],
+        [
+          "5. Legal rights",
+          "This policy does not remove or restrict any mandatory refund, withdrawal or payment dispute rights granted to you under applicable law."
+        ]
+      ],
+      "related": [
+        "terms",
+        "privacy"
+      ]
+    }
+  }
 };
 
 const $ = id => document.getElementById(id);
@@ -223,6 +492,55 @@ function node(tag,text,parent,cls) {
   if(parent)parent.append(e);
   return e;
 }
+function setLegalLabels() {
+  $('footerTerms').textContent=LEGAL[lang].terms.title;
+  $('footerPrivacy').textContent=LEGAL[lang].privacy.title;
+  $('footerRefund').textContent=LEGAL[lang].refund.title;
+  $('footerContact').textContent=tr('legalContact');
+  $('footerCopyright').textContent=tr('legalCopyright');
+  $('legalClose').textContent=tr('legalClose');
+}
+function legalLink(parent,key) {
+  const b=node('button',LEGAL[lang][key].title,parent,'legal-link');
+  b.type='button';
+  b.onclick=()=>openLegal(key);
+  return b;
+}
+function legalNotice(parent,message,keys) {
+  const wrap=node('div',null,parent,'legal-info');
+  node('p',tr(message),wrap);
+  const links=node('div',null,wrap,'legal-links');
+  for(const key of keys)legalLink(links,key);
+}
+function openLegal(key) {
+  if(submitting||voting)return;
+  const doc=LEGAL[lang][key];
+  if(!doc)return;
+  const dialog=$('legalDialog');
+  $('legalTitle').textContent=doc.title;
+  const body=$('legalBody');
+  body.replaceChildren();
+  node('p',tr('legalVersion'),body,'notice');
+  for(const [heading,paragraph] of doc.sections){
+    const section=node('section',null,body);
+    node('h3',heading,section);
+    node('p',paragraph,section);
+  }
+  const contact=node('section',null,body);
+  node('h3',tr('legalContact'),contact);
+  const email=node('a','starvoting.arena@gmail.com',contact);
+  email.href='mailto:starvoting.arena@gmail.com';
+  const related=node('div',null,body,'legal-links separator');
+  for(const item of doc.related)legalLink(related,item);
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+  $('legalClose').focus();
+}
+$('footerTerms').onclick=()=>openLegal('terms');
+$('footerPrivacy').onclick=()=>openLegal('privacy');
+$('footerRefund').onclick=()=>openLegal('refund');
+$('legalClose').onclick=()=>$('legalDialog').close();
+
 function status(text='',kind='') {
   $('status').textContent=text;
   $('status').className='status '+kind;
@@ -294,6 +612,7 @@ function setNav() {
   });
   $('languageButton').setAttribute('aria-label',
     lang==='fr'?'Switch to English':'Passer en français');
+  setLegalLabels();
 }
 function setFormLock(locked) {
   submitting=locked;
@@ -349,6 +668,7 @@ function renderHome(parent) {
   const actions=node('div',null,p,'actions');
   button(actions,tr('openContests'),()=>navigate('contests'));
   button(actions,tr('participate'),()=>openRegister(),true);
+  node('p',tr('paymentTrust'),p,'payment-trust');
 }
 function renderContests(parent,rows) {
   if(!rows.length){
@@ -372,6 +692,7 @@ function renderCandidates(parent,rows,contests) {
     return;
   }
   node('p',tr('paymentNotice'),parent,'notice');
+  legalNotice(parent,'legalPayment',['terms','refund']);
   const grid=node('div',null,parent,'cards');
   for(const row of visible){
     const c=active.get(String(row.contest_id));
@@ -578,6 +899,7 @@ function renderRegister(parent,contests){
   consent.type='checkbox';
   consent.required=true;
   node('span',tr('consent'),consentLabel);
+  legalNotice(form,'legalRegistration',['terms','privacy']);
   const send=node('button',tr('send'),form);
   send.type='submit';
   form.onsubmit=async e=>{
