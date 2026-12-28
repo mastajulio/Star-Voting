@@ -137,6 +137,7 @@ const svUrl = 'https://wgvonvtranzvphggwgrk.supabase.co';
 const svKey = 'sb_publishable_lP7KDAnVEf4zfpTrNJxzfA_yLDStm20';
 const MAX_PHOTO = 3 * 1024 * 1024;
 const PHOTO_TYPES = ['image/jpeg','image/png','image/webp'];
+const VIDEO_REQUIRED = new Set(['singing','music','dance','theater']);
 
 let lang = 'fr';
 try {
@@ -229,6 +230,8 @@ const T = {
   artistVideo:'Vidéo de prestation (lien HTTPS)',
   artistImages:'Photos de vos œuvres',
   artistChooseMedia:'Choisir le format de présentation',
+  artistVideoRequired:'Pour le chant, la musique, la danse et le théâtre, une vidéo de 1 à 3 minutes est obligatoire.',
+  artistMediaChoice:'Pour les autres disciplines, choisissez une vidéo de 1 à 3 minutes ou 1 à 5 photos.',
   artistVideoHint:'Lien vers une prestation de 1 à 3 minutes (YouTube, Vimeo ou autre lien HTTPS accessible à l’organisateur).',
   artistVideoUrl:'Lien HTTPS vers la vidéo',
   artistWorkUrls:'Liens HTTPS vers les photos (un par ligne, facultatif si vous importez des photos)',
@@ -320,6 +323,8 @@ const T = {
   artistVideo:'Performance video (HTTPS link)',
   artistImages:'Photos of your artwork',
   artistChooseMedia:'Choose the presentation format',
+  artistVideoRequired:'Singing, music, dance and theater require a 1–3 minute video.',
+  artistMediaChoice:'For other disciplines, choose a 1–3 minute video or 1–5 photos.',
   artistVideoHint:'Link to a 1–3 minute performance (YouTube, Vimeo or another HTTPS link accessible to the organizer).',
   artistVideoUrl:'HTTPS video link',
   artistWorkUrls:'HTTPS photo links (one per line, optional if uploading photos)',
@@ -783,7 +788,7 @@ function renderWorldTalent(parent){
     const row=node('div',null,calendar);
     node('span',label,row);node('span',date,row);
   }
-  node('p',fr?'Présentez votre talent avec une vidéo de 1 à 3 minutes ou 1 à 5 photos de vos œuvres. Les candidatures sont examinées avant publication. Consultez le calendrier et les concours ouverts pour connaître les inscriptions et votes disponibles.':'Showcase your talent with a 1–3 minute video or 1–5 photos of your artwork. Applications are reviewed before publication. Check the schedule and open contests for registration and voting availability.',p,'notice');
+  node('p',fr?'Pour le chant, la musique, la danse et le théâtre, une vidéo de 1 à 3 minutes est obligatoire. Pour les autres disciplines, présentez une vidéo de 1 à 3 minutes ou 1 à 5 photos de vos œuvres. Les candidatures sont examinées avant publication. Consultez le calendrier et les concours ouverts pour connaître les inscriptions et votes disponibles.':'Singing, music, dance and theater require a 1–3 minute video. For other disciplines, submit a 1–3 minute video or 1–5 photos of your artwork. Applications are reviewed before publication. Check the schedule and open contests for registration and voting availability.',p,'notice');
   const actions=node('div',null,p,'actions');
   button(actions,tr('openContests'),()=>navigate('contests'));
 }
@@ -1001,6 +1006,7 @@ function registrationError(code){
     INVALID_CONTEST:'invalidContest',
     INVALID_PHOTO:'invalidPhoto',
     INVALID_ARTIST:'artistInvalid',
+    VIDEO_REQUIRED:'artistVideoRequired',
     CONSENT_REQUIRED:'consentRequired',
     CONTEST_CLOSED:'contestClosed',
     DUPLICATE:'duplicate',
@@ -1051,7 +1057,13 @@ function renderRegister(parent,contests){
   bio.required=true;bio.maxLength=1500;bio.rows=4;
   const media=field(artistSection,tr('artistMedia'),'regMedia','select');
   media.required=true;
-  media.append(new Option(tr('artistChooseMedia'),''),new Option(tr('artistVideo'),'video'),new Option(tr('artistImages'),'images'));
+  const mediaPlaceholder=new Option(tr('artistChooseMedia'),'');
+  const videoOption=new Option(tr('artistVideo'),'video');
+  const imagesOption=new Option(tr('artistImages'),'images');
+  media.append(mediaPlaceholder,videoOption,imagesOption);
+  const mediaHint=node('p',tr('artistMediaChoice'),artistSection,'notice');
+  mediaHint.id='regMediaHint';
+  media.setAttribute('aria-describedby',mediaHint.id);
   const videoWrap=node('div',null,artistSection);
   node('p',tr('artistVideoHint'),videoWrap,'notice');
   const video=field(videoWrap,tr('artistVideoUrl'),'regVideo','url');
@@ -1072,6 +1084,11 @@ function renderRegister(parent,contests){
     artistSection.hidden=!artist;
     artistSection.disabled=!artist;
     for(const el of artistSection.querySelectorAll('input,select,textarea'))el.disabled=!artist;
+    const requiresVideo=artist&&VIDEO_REQUIRED.has(discipline.value);
+    mediaPlaceholder.disabled=requiresVideo;
+    imagesOption.disabled=requiresVideo;
+    if(requiresVideo)media.value='video';
+    mediaHint.textContent=tr(requiresVideo?'artistVideoRequired':'artistMediaChoice');
     videoWrap.hidden=!artist||media.value!=='video';
     workWrap.hidden=!artist||media.value!=='images';
     video.disabled=videoWrap.hidden;
@@ -1080,6 +1097,7 @@ function renderRegister(parent,contests){
     name.parentElement.firstChild.textContent=artist?tr('artistName'):tr('name');
   }
   contest.onchange=updateArtist;
+  discipline.onchange=updateArtist;
   media.onchange=updateArtist;
   updateArtist();
   const url=field(form,tr('photoUrl'),'regPhotoUrl','url');
@@ -1137,6 +1155,10 @@ function renderRegister(parent,contests){
         status(tr('artistInvalid'),'error');return;
       }
       const mediaType=media.value;
+      if(VIDEO_REQUIRED.has(discipline.value)&&mediaType!=='video'){
+        status(tr('artistVideoRequired'),'error');
+        return;
+      }
       const videoUrl=mediaType==='video'?safePhoto(video.value.trim()):null;
       const urls=mediaType==='images'?workUrls.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean):[];
       const normalized=urls.map(safePhoto);
