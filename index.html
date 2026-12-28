@@ -794,6 +794,11 @@ function renderWorldTalent(parent){
 }
 
 function renderHome(parent) {
+    const poster = node('img', null, parent);
+  poster.src = './file_00000000146c9212b46c33b231bd8dc5.png';
+  poster.alt = 'STAR VOTING WORLD TALENT 2027';
+  poster.style.cssText = 'display:block;width:100%;max-width:760px;height:auto;margin:10px auto 24px;border:1px solid #ffd43b;border-radius:15px;';
+  poster.onerror = () => poster.remove();
   renderWorldTalent(parent);
   const p=card(parent);
   p.classList.add('hero');
