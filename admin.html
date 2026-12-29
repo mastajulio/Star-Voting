@@ -42,6 +42,19 @@
     .artist-review{border-top:1px solid #414b63;margin-top:12px;padding-top:12px}
     .artist-review p{white-space:pre-wrap}
     .private-contact{background:#202d49;padding:10px;border-radius:8px;overflow-wrap:anywhere}
+    .wt-heading{margin:20px 0 10px;border-top:1px solid #414b63;padding-top:14px}
+    .wt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+    .wt-item{background:#0e162c;border:1px solid #414b63;border-radius:9px;padding:10px;overflow-wrap:anywhere}
+    .wt-value{font-weight:bold;margin-top:4px}
+    .wt-state{font-size:18px;font-weight:bold;color:var(--gold)}
+    #wt-content .badge{margin:0 6px 8px 0}
+    .wt-countdown,.wt-winner{border:1px solid var(--border);background:#0e162c;border-radius:12px;padding:14px;margin:12px 0}
+    #wt-clock{font-size:clamp(17px,4vw,26px);font-weight:bold;color:var(--gold);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+    .wt-warning{color:#fecaca}
+    .wt-rank{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0}
+    .wt-rank th,.wt-rank td{text-align:left;border-bottom:1px solid #414b63;padding:9px 5px;overflow-wrap:anywhere}
+    .wt-rank th:first-child,.wt-rank td:first-child{width:48px}
+    .wt-rank th:last-child,.wt-rank td:last-child{text-align:right;width:88px;font-variant-numeric:tabular-nums}
     footer{text-align:center;padding:16px}
     @media(max-width:480px){body{padding:12px}.panel{padding:14px}.row{grid-template-columns:1fr}}
   </style>
@@ -51,7 +64,7 @@
   <h1>★ STAR VOTING ★</h1>
   <h2>Administration</h2>
   <nav id="nav" hidden>
-    <a href="#concours">Concours</a><a href="#gestion-candidats">Candidats</a><a href="#resultats">Résultats</a>
+    <a href="#world-talent">World Talent 2027</a><a href="#concours">Concours</a><a href="#gestion-candidats">Candidats</a><a href="#resultats">Résultats</a>
   </nav>
 </header>
 <p id="message" role="status" aria-live="polite"></p>
@@ -69,6 +82,13 @@
     <p id="stats"></p>
     <div class="row"><button id="refresh">Actualiser</button><button class="secondary" id="logout">Déconnexion</button></div>
   </section>
+  <section class="panel" id="world-talent">
+    <h2>WORLD TALENT 2027</h2>
+    <p class="muted">Suivi du concours — lecture seule. Le moteur serveur pilote les votes, les éliminations et la finale.</p>
+    <button type="button" class="secondary" id="refreshWT">Actualiser le suivi du concours</button>
+    <p class="muted" id="wt-updated"></p>
+    <div id="wt-content"></div>
+  </section>
   <section class="panel" id="concours">
     <h2>Créer un concours</h2>
     <form id="createForm"></form>
@@ -85,13 +105,14 @@
     </form>
     <h2>Candidats</h2>
     <label>Filtrer par concours<select id="filterContest"><option value="">Tous les concours</option></select></label>
-    <label>Statut<select id="filterStatus"><option value="">Tous les statuts</option><option value="approved">Approuvés</option><option value="pending">En attente / retirés</option></select></label>
+    <label>Statut<select id="filterStatus"><option value="">Tous les statuts</option><option value="approved">Approuvés</option><option value="pending">En attente / retirés</option><option value="eliminated">Éliminés</option></select></label>
     <label>Rechercher<input id="searchCandidate" type="search" placeholder="Nom du candidat"></label>
     <p id="candidateCount" class="muted"></p>
     <div id="candidates"></div>
   </section>
   <section class="panel" id="resultats">
-    <h2>Résultats</h2>
+    <h2>Résultats généraux</h2>
+    <p class="muted">Pour WORLD TALENT, le classement par phase et le gagnant déclaré figurent dans le suivi dédié.</p>
     <div id="results"></div>
   </section>
 </main>
@@ -143,11 +164,13 @@ function button(parent, text, fn, secondary = false) {
   if (secondary) b.className = 'secondary';
   b.onclick = async () => {
     b.disabled = true;
-    try { await action(fn); } finally { b.disabled = false; }
+    try { await action(fn); } finally { b.disabled = false; if(b.dataset.wtLock)setWtLocks(); }
   };
   return b;
 }
 function reset() {
+  wtRequest++;wtSnapshot=null;wtError='';wtLoadedAt=0;
+  $('wt-content').replaceChildren();$('wt-updated').textContent='';
   generation++;
   authorized = false;
   adminId = null;
@@ -179,9 +202,216 @@ async function action(fn) {
   } catch (e) {
     if (generation === currentGeneration) msg('Erreur : ' + (e.message || String(e)), 'error');
   } finally {
-    busy = false;
+    busy = false;setWtLocks();
   }
 }
+const WT_ID = 'ecbee923-384b-44fd-bd20-85562e3f37d3';
+let wtSnapshot = null, wtError = '', wtRequest = 0, wtLoadedAt = 0;
+const WT_STATES = {
+  idle:'En préparation', qual_open:'Qualifications — votes ouverts',
+  qual_closed:'Qualifications — rapprochement des paiements',
+  duel_open:'Départage — votes ouverts', duel_closed:'Départage — rapprochement des paiements',
+  final_wait:'Deux finalistes — en attente de la finale',
+  final_open:'Finale — votes ouverts', final_closed:'Finale — rapprochement des paiements',
+  complete:'Concours terminé'
+};
+const WT_PHASES = {qualification:'Qualifications',tie_break:'Départage',final:'Finale'};
+const WT_ORDER_STATES = {
+  reserved:'Réservées', open:'Ouvertes', capturing:'Capture en cours',
+  paid:'Payées', closed_unpaid:'Clôturées sans paiement',
+  refund_required:'Remboursement requis', refunded:'Remboursées', review:'À examiner'
+};
+const wtIs = id => String(id) === WT_ID;
+const wtName = id => candidates.find(c=>String(c.id)===String(id))?.name || 'Artiste non disponible';
+const wtDate = v => {
+  if (!v) return 'Non programmé';
+  const d = new Date(v);
+  if (!Number.isFinite(d.getTime())) return 'Date indisponible';
+  return new Intl.DateTimeFormat('fr-FR',{dateStyle:'full',timeStyle:'short',timeZone:'America/New_York'}).format(d);
+};
+function wtCanChange() {
+  return wtSnapshot && !wtError && Date.now()-wtLoadedAt < 35000 &&
+    wtSnapshot.state==='idle' && wtSnapshot.active!==true;
+}
+async function ensureWtEditable(contestId) {
+  if(!wtIs(contestId)) return;
+  // Relire le moteur avant toute mutation de la liste des participants.
+  const s = check(await db.rpc('sv_wt_admin_dashboard10'));
+  if (!authorized || !s || !wtIs(s.contest_id) || s.state!=='idle' || s.active===true)
+    throw Error('WORLD TALENT : modification réservée à la préparation du concours.');
+}
+function setWtLocks() {
+  for (const node of document.querySelectorAll('[data-wt-lock]')) {
+    node.disabled = busy || !wtCanChange() || node.dataset.wtIneligible === 'true';
+  }
+}
+function wtLock(node, ineligible=false) {
+  node.dataset.wtLock = 'true';
+  node.dataset.wtIneligible = String(!!ineligible);
+  node.disabled = !wtCanChange() || !!ineligible;
+}
+function wtBadge(parent, text, on) {
+  const span=el('span',text,parent);span.className='badge '+(on?'on':'off');return span;
+}
+function wtItem(parent, title, value) {
+  const p=el('div',null,parent);p.className='wt-item';
+  el('div',title,p).className='muted';
+  el('div',String(value ?? 'Non disponible'),p).className='wt-value';
+}
+function wtHeading(parent,title) { el('h3',title,parent).className='wt-heading'; }
+function wtRanking(parent, rows, title) {
+  wtHeading(parent,title);
+  if(!Array.isArray(rows)||!rows.length){el('p','Aucun artiste à afficher.',parent).className='hint';return;}
+  // Même rang en cas d’égalité; jamais un départage arbitraire par le nom.
+  const table=el('table',null,parent);table.className='wt-rank';
+  const head=el('thead',null,table);const hr=el('tr',null,head);
+  for(const label of ['Rang','Artiste','Votes'])el('th',label,hr).scope='col';
+  const tbody=el('tbody',null,table);
+  const ordered=[...rows].sort((a,b)=>Number(b.votes)-Number(a.votes));
+  let prev,rank=0;
+  ordered.forEach((r,i)=>{
+    const votes=Number(r.votes);
+    if(i===0||votes!==prev)rank=i+1;
+    prev=votes;
+    const tr=el('tr',null,tbody);
+    el('td',String(rank),tr);el('td',r.name||'Artiste',tr);
+    el('td',Number.isFinite(votes)?votes.toLocaleString('fr-FR'):'—',tr);
+  });
+}
+function wtCountdown() {
+  const n=$('wt-clock');
+  if(!n||!n.dataset.target)return;
+  const t=Date.parse(n.dataset.target);
+  if(!Number.isFinite(t)){n.textContent='Date indisponible';return;}
+  const seconds=Math.max(0,Math.ceil((t-Date.now())/1000));
+  if(seconds===0){n.textContent='Échéance atteinte — en attente de l’automatisation serveur';return;}
+  const days=Math.floor(seconds/86400),hours=Math.floor(seconds%86400/3600);
+  const minutes=Math.floor(seconds%3600/60),secs=seconds%60;
+  n.textContent=(days?days+' j ':'')+String(hours).padStart(2,'0')+' h '+String(minutes).padStart(2,'0')+' min '+String(secs).padStart(2,'0')+' s';
+}
+function renderWT() {
+  const box=$('wt-content');
+  const ordersOpen=$('wt-orders-details')?.open||false,historyOpen=$('wt-history-details')?.open||false;
+  box.replaceChildren();
+  if(!wtSnapshot||wtError) {
+    const p=el('p',wtError?'Suivi avancé indisponible : '+wtError:'Chargement des données du moteur…',box);
+    p.className='hint';
+    el('p','La gestion des autres concours reste accessible. Aucun état du moteur n’a été modifié.',box).className='hint';
+    setWtLocks();return;
+  }
+  const s=wtSnapshot;
+  const state=WT_STATES[s.state]||'État non reconnu : '+s.state;
+  const stateLine=el('p',state,box);stateLine.className='wt-state';
+  wtBadge(box,s.enabled?'Moteur activé':'Moteur désactivé',s.enabled===true);
+  wtBadge(box,s.active?'Votes ouverts':'Votes fermés',s.active===true);
+  wtBadge(box,s.registration_open?'Inscriptions ouvertes':'Inscriptions fermées',s.registration_open===true);
+  if(!s.enabled)el('p','Le moteur reste désactivé. Les dates affichées sont prévisionnelles : aucune ouverture, élimination ou finale n’est déclenchée par ce tableau.',box).className='hint';
+  if(s.enabled&&!s.auto_elimination)el('p','L’automatisation est en pause ou désactivée dans les paramètres du concours.',box).className='hint';
+  if(s.enabled&&s.active&&!s.engine_job_active)el('p','Attention : la tâche du moteur n’est pas signalée active.',box).className='wt-warning';
+
+  wtHeading(box,'Calendrier — heure de New York');
+  const calendar=el('div',null,box);calendar.className='wt-grid';
+  for(const [label,date] of [['Début des votes',s.voting_start_at],['Prochaine élimination',s.next_elimination_at],['Début de la finale',s.final_start_at],['Fin de la finale',s.final_end_at]])wtItem(calendar,label,wtDate(date));
+  let target=null,title='';
+  if(s.state==='idle'){target=s.voting_start_at;title='Début prévu des votes';}
+  else if(s.state==='qual_open'){target=s.cutoff;title='Clôture des qualifications';}
+  else if(s.state==='duel_open'){target=s.cutoff;title='Fin du départage';}
+  else if(s.state==='final_wait'){target=s.final_start_at;title='Début de la finale';}
+  else if(s.state==='final_open'){target=s.cutoff;title='Fin des votes de finale';}
+  if(target){
+    const card=el('div',null,box);card.className='wt-countdown';
+    el('div',title,card).className='muted';
+    const clock=el('div','',card);clock.id='wt-clock';clock.dataset.target=target;
+    wtCountdown();
+  }
+
+  wtHeading(box,'Artistes');
+  const counts=el('div',null,box);counts.className='wt-grid';
+  wtItem(counts,'Approuvés',s.approved_count);
+  wtItem(counts,'Approuvés non éliminés',s.remaining_count);
+  wtItem(counts,'Éliminés',s.eliminated_count);
+  wtItem(counts,'Finalistes prévus',s.finalists_count);
+  const rankTitle=s.state==='idle'?'Votes de qualification déjà enregistrés (avant lancement)':
+    'Classement — '+(WT_PHASES[s.score_phase]||s.score_phase||'Phase actuelle');
+  wtRanking(box,s.scores,rankTitle);
+
+  wtHeading(box,'Départage');
+  if(s.duel){
+    const d=s.duel;
+    const grid=el('div',null,box);grid.className='wt-grid';
+    wtItem(grid,'Objet',d.purpose==='winner'?'Déterminer le gagnant':'Départager au seuil des éliminations');
+    wtItem(grid,'État',({active:'Ouvert',pending:'Clôturé / en traitement',completed:'Terminé'})[d.status]||d.status);
+    wtItem(grid,'Début',wtDate(d.starts_at));wtItem(grid,'Fin prévue',wtDate(d.ends_at));
+    wtItem(grid,'Durée initiale',d.duration_minutes+' min');wtItem(grid,'Prolongation',d.extension_minutes+' min');
+    wtItem(grid,'Prolongations effectuées',d.extension_count);
+    wtItem(grid,'Participants',Array.isArray(d.participants)?d.participants.length:'—');
+    if(Array.isArray(d.participants)&&d.participants.length)el('p',d.participants.map(a=>a.name).join(' • '),box);
+  }else el('p','Aucun départage en cours. Règle validée : 30 minutes, puis prolongations de 10 minutes en cas d’égalité persistante.',box).className='hint';
+
+  wtHeading(box,'Finale');
+  el('p',s.final_reset?'Compteur final distinct marqué comme initialisé. L’historique des qualifications est conservé.':'Le compteur de finale n’est pas encore marqué comme initialisé.',box).className='hint';
+  if(Array.isArray(s.finalists)&&s.finalists.length){
+    wtRanking(box,s.finalists,'Finalistes — votes de finale hors duel');
+  }else el('p','Les deux finalistes apparaîtront après les éliminations.',box).className='hint';
+  if(s.winner_id){
+    const winner=el('div',null,box);winner.className='wt-winner';
+    el('p','Gagnant déclaré par le moteur',winner).className='muted';
+    el('h3',s.winner_name||wtName(s.winner_id),winner);
+    el('p',wtDate(s.winner_at),winner);
+  }else el('p','Gagnant : pas encore désigné.',box).className='hint';
+
+  wtHeading(box,'Automatisation et rapprochement');
+  const jobs=el('div',null,box);jobs.className='wt-grid';
+  wtItem(jobs,'Éliminations automatiques — paramètre',s.auto_elimination?'Activé':'Désactivé');
+  wtItem(jobs,'Planification moteur 07',s.engine_job_active?'Tâche active':'Tâche non active');
+  wtItem(jobs,'Planification rapprochement 08',s.reconcile_job_active?'Tâche active':'Tâche non active');
+  el('p','Une tâche planifiée active ne prouve pas à elle seule la réussite de ses exécutions ni des paiements.',box).className='hint';
+  if(s.closure){
+    const cl=s.closure;
+    el('p','Clôture : '+(WT_PHASES[cl.phase]||cl.phase)+' — '+wtDate(cl.closed_at),box);
+    wtBadge(box,cl.stripe_verified_at?'Stripe : attestation enregistrée':'Stripe : attestation attendue',!!cl.stripe_verified_at);
+    wtBadge(box,cl.paypal_verified_at?'PayPal : attestation enregistrée':'PayPal : attestation attendue',!!cl.paypal_verified_at);
+    el('p','Le moteur revérifie les compteurs avant toute décision.',box).className='hint';
+  }else el('p','Aucune clôture en attente signalée.',box).className='hint';
+  const orders=el('details',null,box);orders.id='wt-orders-details';orders.open=ordersOpen;el('summary','Journal des commandes — nombres par état',orders);
+  const rows=Array.isArray(s.orders)?s.orders:[];
+  if(!rows.length)el('p','Aucune commande enregistrée dans le nouveau journal.',orders).className='hint';
+  for(const provider of ['stripe','paypal']){
+    const filtered=rows.filter(o=>o.provider===provider);
+    if(!filtered.length)continue;
+    el('h3',provider==='stripe'?'Stripe':'PayPal',orders);
+    for(const r of filtered)el('p',(WT_ORDER_STATES[r.state]||r.state)+' : '+r.count,orders);
+  }
+  const history=el('details',null,box);history.id='wt-history-details';history.open=historyOpen;el('summary','Historique des 20 dernières clôtures',history);
+  if(!Array.isArray(s.history)||!s.history.length)el('p','Aucune clôture enregistrée.',history).className='hint';
+  for(const h of s.history||[]){
+    const item=el('article',null,history);
+    el('h3',(WT_PHASES[h.phase]||h.phase)+' — '+wtDate(h.closed_at),item);
+    el('p',h.processed_at?'Traitée le '+wtDate(h.processed_at):'En attente de traitement',item).className='muted';
+    if(Array.isArray(h.eliminated_ids)&&h.eliminated_ids.length)
+      el('p','Éliminés : '+h.eliminated_ids.map(wtName).join(', '),item);
+    if(h.remaining!==null&&h.remaining!==undefined)el('p','Restants : '+h.remaining,item);
+    if(h.winner_id)el('p','Gagnant : '+wtName(h.winner_id),item);
+  }
+  $('wt-updated').textContent='Dernière lecture serveur : '+wtDate(s.as_of);
+  setWtLocks();
+}
+async function refreshWT() {
+  if(!authorized)return;
+  const g=generation,req=++wtRequest;
+  try{
+    const r=await db.rpc('sv_wt_admin_dashboard10');
+    if(!authorized||generation!==g||req!==wtRequest)return;
+    const s=check(r);
+    if(!s||!wtIs(s.contest_id)||!s.state)throw Error('Réponse du moteur invalide.');
+    wtSnapshot=s;wtError='';wtLoadedAt=Date.now();
+  }catch(e){
+    if(!authorized||generation!==g||req!==wtRequest)return;
+    wtSnapshot=null;wtError=e.message||String(e);wtLoadedAt=0;
+  }
+  renderWT();
+}
+
 function safePhotoURL(value) {
   const text = String(value || '').trim();
   if (!text) return null;
@@ -250,6 +480,7 @@ function contestForm(form, x) {
   price.step = '0.01';
   el('p', 'Devise : USD', form).className = 'hint';
   const b = el('button', x ? 'Enregistrer les modifications' : 'Créer le concours (fermé)', form);
+  if(x&&wtIs(x.id))wtLock(b);
   form.onsubmit = async e => {
     e.preventDefault();
     if (!authorized || busy) return;
@@ -263,13 +494,13 @@ function contestForm(form, x) {
     try {
       await action(async () => {
         const payload = {name:n, description:desc.value.trim(), vote_price:Number(v), currency:'USD'};
-        if (x) check(await db.from('contests').update(payload).eq('id',x.id).select('id').single());
+        if (x) {await ensureWtEditable(x.id);check(await db.from('contests').update(payload).eq('id',x.id).select('id').single());}
         else {
           check(await db.from('contests').insert({...payload, active:false}).select('id').single());
           form.reset();
         }
       });
-    } finally { b.disabled = false; }
+    } finally { b.disabled = false; if(b.dataset.wtLock)setWtLocks(); }
   };
 }
 contestForm($('createForm'));
@@ -293,18 +524,24 @@ function renderContests() {
       el('p','Concours artistique : inscriptions et votes sont deux périodes distinctes.',p).className='hint';
       el('span',x.registration_open?'Inscriptions ouvertes':'Inscriptions fermées',p).className='badge '+(x.registration_open?'on':'off');
       const reg=button(p,x.registration_open?'Fermer les inscriptions':'Ouvrir les inscriptions',async()=>{
+        await ensureWtEditable(x.id);
         if(x.active)throw Error('Fermez les votes avant d’ouvrir les inscriptions.');
         if(!confirm(x.registration_open?'Fermer les inscriptions ?':'Ouvrir les inscriptions gratuites ? Les votes resteront fermés.'))return false;
         check(await db.from('contests').update({registration_open:!x.registration_open}).eq('id',x.id).select('id').single());
       },x.registration_open);
       reg.disabled=!!x.active;
+      if(wtIs(x.id))wtLock(reg,!!x.active);
     }
+    if(wtIs(x.id)){
+      el('p','Ouverture et clôture des votes pilotées exclusivement par le moteur automatique WORLD TALENT.',p).className='hint';
+    }else{
     const vote=button(p, x.active ? 'Fermer le concours' : 'Ouvrir les votes', async () => {
       if(x.artist_registration&&x.registration_open)throw Error('Fermez d’abord les inscriptions.');
       if (!confirm(x.active?'Fermer les votes ?':'Ouvrir les votes payants du concours ?')) return false;
       check(await db.from('contests').update({active:!x.active}).eq('id',x.id).select('id').single());
     }, x.active);
     vote.disabled=!!(x.artist_registration&&x.registration_open);
+    }
     if (String(x.currency).toLowerCase() === 'usd') {
       const d = el('details', '', p);
       el('summary', 'Modifier le concours', d);
@@ -426,7 +663,7 @@ function renderCandidates() {
   const search = $('searchCandidate').value.trim().toLocaleLowerCase('fr');
   const visible = candidates.filter(x =>
     (!contest || String(x.contest_id) === contest) &&
-    (!status || (status === 'approved' ? !!x.approved : !x.approved)) &&
+    (!status || (status === 'eliminated' ? x.eliminated===true : status === 'approved' ? !!x.approved : !x.approved)) &&
     (!search || String(x.name).toLocaleLowerCase('fr').includes(search))
   );
   $('candidateCount').textContent = visible.length + ' candidat(s) affiché(s) sur ' + candidates.length;
@@ -437,9 +674,11 @@ function renderCandidates() {
     const contest=contests.find(t => String(t.id) === String(x.contest_id));
     el('p',contest?.name || 'Concours inconnu', p).className = 'muted';
     el('span', x.approved ? 'Approuvé' : 'En attente / retiré', p).className = 'badge ' + (x.approved ? 'on' : 'off');
+    if(x.eliminated===true){el('span','Éliminé',p).className='badge off';if(x.eliminated_at)el('p','Élimination : '+wtDate(x.eliminated_at)+' (heure de New York)',p).className='hint';}
     const artist=artistProfiles.get(String(x.id));
     if(contest?.artist_registration)renderArtistReview(p,artist);
     const approve=button(p, x.approved ? 'Retirer l’approbation' : 'Approuver', async () => {
+      await ensureWtEditable(x.contest_id);
       if (x.approved && !confirm('Retirer l’approbation sans effacer les votes existants ?')) return false;
       if(!x.approved&&contest?.artist_registration){
         if(!artistComplete(artist))throw Error('Dossier artistique incomplet.');
@@ -448,6 +687,7 @@ function renderCandidates() {
       check(await db.from('candidates').update({approved:!x.approved}).eq('id',x.id).select('id').single());
     }, x.approved);
     if(!x.approved&&contest?.artist_registration&&!artistComplete(artist))approve.disabled=true;
+    if(wtIs(x.contest_id))wtLock(approve,approve.disabled);
     if(contest?.artist_registration)artistProfileForm(p,x,artist);
     const d = el('details', '', p);
     el('summary', 'Modifier le candidat', d);
@@ -474,7 +714,7 @@ async function load() {
   const currentGeneration = generation;
   const [a,b,c,d] = await Promise.all([
     db.from('contests').select('id,name,description,vote_price,currency,active,artist_registration,registration_open'),
-    db.from('candidates').select('id,contest_id,name,photo_url,approved'),
+    db.from('candidates').select('id,contest_id,name,photo_url,approved,eliminated,eliminated_at'),
     db.from('vote_results').select('candidate_id,contest_id,name,total_votes'),
     db.rpc('star_voting_admin_artists')
   ]);
@@ -487,6 +727,7 @@ async function load() {
   renderContests();
   renderCandidates();
   renderResults(c);
+  await refreshWT();
 }
 
 async function verify(user) {
@@ -535,6 +776,13 @@ $('refresh').onclick = async () => {
   catch (e) { msg(e.message, 'error'); }
   finally { b.disabled = false; busy = false; }
 };
+$('refreshWT').onclick = async () => {
+  if (!authorized) return;
+  const b=$('refreshWT'); b.disabled=true;
+  try{await refreshWT();}finally{b.disabled=false;}
+};
+setInterval(()=>{if(authorized&&!busy&&!document.hidden)refreshWT();},15000);
+setInterval(()=>{if(authorized){wtCountdown();setWtLocks();}},1000);
 $('filterContest').onchange = renderCandidates;
 $('filterStatus').onchange = renderCandidates;
 $('searchCandidate').oninput = renderCandidates;
@@ -550,8 +798,10 @@ $('candidateForm').onsubmit = async e => {
       const contestId = $('contest').value;
       if (!name) throw Error('Nom obligatoire.');
       if (!contests.some(x => String(x.id) === contestId)) throw Error('Choisissez un concours.');
+      await ensureWtEditable(contestId);
       const photo = await resolvePhoto(creationPhoto);
       if (!authorized) throw Error('Session terminée.');
+      await ensureWtEditable(contestId);
       check(await db.from('candidates')
         .insert({contest_id:contestId, name, photo_url:photo, approved:false})
         .select('id').single());
