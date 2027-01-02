@@ -32,6 +32,9 @@
     .live-summary.active{color:var(--red);border-color:#ca6262}
     .dot{width:9px;height:9px;border-radius:50%;background:#8c98ae;flex:none}
     .live-summary.active .dot{background:#f87171;box-shadow:0 0 0 4px #f8717122}
+    .voting-status{margin-top:12px;font-size:14px;font-weight:bold}
+    .hero .voting-status.open{color:var(--green)}
+    .hero .voting-status.closed{color:#ffecab}
     .player{background:var(--panel);padding:16px;border:1px solid #796520;border-radius:14px;margin-bottom:24px}
     .player-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
     .player-head h2{color:var(--gold);font-size:19px;overflow-wrap:anywhere}
@@ -80,7 +83,7 @@
     <a class="brand" href="/">★ STAR VOTING ARENA</a>
     <nav class="top-links" aria-label="Navigation">
       <a class="button" id="homeLink" href="/">Accueil</a>
-      <a class="button primary" id="voteLink" href="/?sv_live_vote=1">Voter</a>
+      <a class="button primary" id="voteLink" href="/?sv_live_vote=1" hidden>Voter</a>
       <button type="button" id="language">EN</button>
     </nav>
   </header>
@@ -91,6 +94,7 @@
       <h1>LIVE ARENA</h1>
       <p id="subtitle"></p>
       <div class="live-summary" id="liveSummary"><span class="dot" aria-hidden="true"></span><span id="liveSummaryText"></span></div>
+      <p id="votingStatus" class="voting-status" role="status" aria-live="polite"></p>
     </section>
 
     <section class="player" id="player" hidden aria-labelledby="playerTitle">
@@ -148,7 +152,7 @@ const TIMEZONE = 'America/New_York';
 
 const I18N = {
   fr:{
-    home:'Accueil',vote:'Voter',subtitle:'Retrouvez les prestations officielles, les scènes en direct, le calendrier et les rediffusions de WORLD TALENT 2027.',
+    home:'Accueil',vote:'Accéder aux votes',subtitle:'Retrouvez les prestations officielles, les scènes en direct, le calendrier et les rediffusions de WORLD TALENT 2027.',
     live:'En direct',scheduled:'À venir',completed:'Rediffusions',stage:'Scène',allStages:'Toutes les scènes',
     timezone:'Horaires : heure de New York',refresh:'Actualiser',previous:'Précédent',next:'Suivant',page:'Page',
     noLiveCount:'Aucune scène en direct',liveUnavailable:'Directs : statut indisponible',liveCount:n=>n===1?'1 prestation en direct':n+' prestations en direct',
@@ -158,14 +162,18 @@ const I18N = {
     emptyCompleted:'Aucune prestation terminée',emptyCompletedText:'Les rediffusions disponibles apparaîtront après les prestations.',
     missed:'Horaire passé — statut à confirmer',finished:'Terminée',group:'Groupe',round:'Tour',duration:'Durée',
     artist:'Artiste',openOn:p=>'Ouvrir sur '+p,watchHere:'Regarder sur le site',watchReplay:'Regarder la rediffusion',
-    soon:'Le lien de diffusion n’a pas encore été publié.',noReplay:'Rediffusion non publiée.',voteArtist:'Voir / voter pour cet artiste',
+    soon:'Le lien de diffusion n’a pas encore été publié.',noReplay:'Rediffusion non publiée.',voteArtist:'Consulter la page de vote de cet artiste',
+    voteLoading:'Vérification de l’ouverture des votes…',
+    voteOpen:'Votes ouverts pour le concours. L’éligibilité de chaque artiste est à vérifier sur la page officielle.',
+    voteClosed:'Votes fermés pour le concours.',
+    voteUnknown:'Statut des votes indisponible. Réessayez dans quelques instants.',
     footer:'Les vidéos sont diffusées sur les plateformes officielles. Les votes payants se font uniquement sur STAR VOTING ARENA, pendant les périodes ouvertes.',
     footerLink:'Retour au site officiel',close:'Fermer',playerHint:'Si la vidéo ne se charge pas ou si l’intégration est désactivée, utilisez le lien officiel.',
     playerTitle:n=>'Prestation — '+n,invalidDate:'Horaire à confirmer',nav:'Navigation',calendar:'Calendrier',
     filter:'Filtrer par scène'
   },
   en:{
-    home:'Home',vote:'Vote',subtitle:'Follow official WORLD TALENT 2027 performances, live stages, the schedule and available replays.',
+    home:'Home',vote:'Go to voting',subtitle:'Follow official WORLD TALENT 2027 performances, live stages, the schedule and available replays.',
     live:'Live now',scheduled:'Upcoming',completed:'Replays',stage:'Stage',allStages:'All stages',
     timezone:'Schedule: New York time',refresh:'Refresh',previous:'Previous',next:'Next',page:'Page',
     noLiveCount:'No stages live right now',liveUnavailable:'Live status unavailable',liveCount:n=>n===1?'1 live performance':n+' live performances',
@@ -175,7 +183,11 @@ const I18N = {
     emptyCompleted:'No completed performances',emptyCompletedText:'Available replays will appear after performances finish.',
     missed:'Start time passed — status pending',finished:'Completed',group:'Group',round:'Round',duration:'Duration',
     artist:'Artist',openOn:p=>'Open on '+p,watchHere:'Watch on the site',watchReplay:'Watch replay',
-    soon:'The broadcast link has not been published yet.',noReplay:'Replay not published.',voteArtist:'View / vote for this artist',
+    soon:'The broadcast link has not been published yet.',noReplay:'Replay not published.',voteArtist:'View this artist on the voting page',
+    voteLoading:'Checking voting status…',
+    voteOpen:'Contest voting is open. Check each artist’s eligibility on the official voting page.',
+    voteClosed:'Contest voting is closed.',
+    voteUnknown:'Voting status unavailable. Please try again shortly.',
     footer:'Videos are broadcast on official platforms. Paid votes take place exclusively on STAR VOTING ARENA during open voting periods.',
     footerLink:'Back to the official site',close:'Close',playerHint:'If the video cannot load or embedding is disabled, use the official link.',
     playerTitle:n=>'Performance — '+n,invalidDate:'Time to be confirmed',nav:'Navigation',calendar:'Schedule',
@@ -198,6 +210,7 @@ const make=(tag,text,parent,cls)=>{
 let db=null;
 try{db=window.supabase.createClient(LIVE_URL,LIVE_PUBLIC_KEY);}catch{}
 let tab='scheduled', stage='', page=0, total=0, rows=[], liveCount=null;
+let voteStatus='loading';
 let request=0, firstLoad=true, loading=true, failed=false, lastUpdated=null, activePlayer=null;
 const officialUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -282,7 +295,15 @@ function renderHeader(){
   renderMeta();
 }
 
+function renderVotingStatus(){
+  const open=voteStatus==='open';
+  $('voteLink').hidden=!open;
+  const status=$('votingStatus');
+  status.className='voting-status '+voteStatus;
+  status.textContent=tr({loading:'voteLoading',open:'voteOpen',closed:'voteClosed',unknown:'voteUnknown'}[voteStatus]);
+}
 function renderMeta(){
+  renderVotingStatus();
   for(const b of document.querySelectorAll('#tabs [data-status]'))b.setAttribute('aria-pressed',String(b.dataset.status===tab));
   $('liveSummary').classList.toggle('active',Number(liveCount)>0);
   $('liveSummaryText').textContent=liveCount===null?tr('liveUnavailable'):liveCount>0?tr('liveCount',liveCount):tr('noLiveCount');
@@ -338,7 +359,7 @@ function renderCard(parent,row){
   }else{
     make('p',state==='completed'?tr('noReplay'):tr('soon'),actions,'muted');
   }
-  if(officialUuid.test(String(row.candidate_id||''))){
+  if(voteStatus==='open'&&officialUuid.test(String(row.candidate_id||''))){
     makeLink(actions,tr('voteArtist'),'/?sv_live_artist='+encodeURIComponent(row.candidate_id),true);
   }
 }
@@ -388,11 +409,33 @@ function withTimeout(promise,ms=15000){
   return Promise.race([promise,timeout]).finally(()=>clearTimeout(timer));
 }
 
+// Même annuaire public que la page principale (index.html).
+// Un concours ouvert ne garantit pas l'éligibilité de cet artiste lors d'un duel.
+// Aucun paiement n'est lancé depuis LIVE ARENA.
+async function fetchVotingStatus(){
+  try{
+    if(!db)return 'unknown';
+    const result=await withTimeout(db.rpc('star_voting_contest_directory'));
+    if(result.error||!Array.isArray(result.data))return 'unknown';
+    const contest=result.data.find(c=>String(c.id).toLowerCase()===CONTEST_ID);
+    if(!contest||typeof contest.voting_open!=='boolean')return 'unknown';
+    return contest.voting_open===true&&contest.registration_available!==true?'open':'closed';
+  }catch{return 'unknown';}
+}
+
 async function refreshSchedule(){
   const seq=++request;
   const currentTab=tab,currentStage=stage,currentPage=page;
-  loading=true;failed=false;renderMeta();
-  if(!rows.length)renderList();
+  loading=true;failed=false;voteStatus='loading';renderMeta();
+  // Ne jamais conserver d'accès au vote sur un statut devenu périmé.
+  // La vérification des votes ne doit pas bloquer le calendrier.
+  renderList();
+  fetchVotingStatus().then(status=>{
+    if(seq!==request)return;
+    voteStatus=status;
+    renderVotingStatus();
+    renderList();
+  });
   try{
     if(!db)throw Error('Supabase unavailable');
     let list=db.from(VIEW).select('id,candidate_id,artist_name,photo_url,platform,live_url,replay_url,scheduled_at,duration_minutes,group_number,stage_number,round_number,status',{count:'exact'})
@@ -458,3 +501,4 @@ renderHeader();refreshSchedule();
 </script>
 </body>
 </html>
+
