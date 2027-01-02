@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="fr" translate="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d20">
+  <meta name="google" content="notranslate">
+  <title>LIVE ARENA — STAR VOTING</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{color-scheme:dark;--bg:#080d20;--panel:#151d35;--deep:#0e162c;--gold:#ffd43b;--muted:#c1c8d9;--line:#39435b;--red:#fecaca;--green:#a7f3c0}
+    *{box-sizing:border-box}
+    [hidden]{display:none!important}
+    body{margin:0;background:var(--bg);color:#fff;font:16px/1.5 Arial,sans-serif}
+    a{color:var(--gold)}
+    button,a.button,select{font:inherit}
+    button,a.button{cursor:pointer;min-height:44px;border-radius:9px;border:1px solid #637089;padding:10px 14px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center;font-weight:bold;background:#27334f;color:#fff}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #69baff;outline-offset:3px}
+    .primary{background:var(--gold)!important;color:#080d20!important;border-color:var(--gold)!important}
+    .topbar{max-width:1160px;margin:auto;padding:16px 20px;display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+    .brand{color:var(--gold);text-decoration:none;font-weight:bold;letter-spacing:.06em;font-size:17px}
+    .top-links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .top-links a,.top-links button{font-size:14px}
+    main{max-width:1160px;margin:auto;padding:0 20px 40px}
+    .hero{background:linear-gradient(135deg,#17223e 0%,#151d35 60%,#30291b 100%);border:1px solid #796520;border-radius:18px;padding:clamp(22px,4vw,40px);margin:8px 0 24px}
+    .eyebrow{color:var(--gold);font-size:13px;font-weight:bold;letter-spacing:.12em;margin:0 0 8px}
+    h1{font-size:clamp(34px,7vw,64px);letter-spacing:-.04em;line-height:1.04;margin:0 0 14px;color:var(--gold)}
+    h2,h3,p{margin:0}
+    .hero p:not(.eyebrow){max-width:620px;color:var(--muted)}
+    .live-summary{display:inline-flex;align-items:center;gap:8px;margin-top:20px;border:1px solid #516079;border-radius:999px;color:var(--muted);padding:6px 11px;font-size:14px}
+    .live-summary.active{color:var(--red);border-color:#ca6262}
+    .dot{width:9px;height:9px;border-radius:50%;background:#8c98ae;flex:none}
+    .live-summary.active .dot{background:#f87171;box-shadow:0 0 0 4px #f8717122}
+    .player{background:var(--panel);padding:16px;border:1px solid #796520;border-radius:14px;margin-bottom:24px}
+    .player-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    .player-head h2{color:var(--gold);font-size:19px;overflow-wrap:anywhere}
+    .player-frame{aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000}
+    .player-frame iframe{display:block;width:100%;height:100%;border:0}
+    .player-fallback{margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .muted{color:var(--muted);font-size:14px}
+    .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+    .tabs{display:flex;gap:7px;flex-wrap:wrap}
+    .tabs button{background:var(--deep);border-color:var(--line);font-size:15px}
+    .tabs button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#080d20}
+    label.stage{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:14px}
+    select{border:1px solid #637089;border-radius:9px;min-height:44px;background:#27334f;color:#fff;padding:8px 10px;max-width:100%}
+    .subbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:9px 0 16px}
+    .subbar button{min-height:38px;font-size:14px;padding:7px 12px}
+    #feedback{padding:12px 14px;background:#301e29;color:var(--red);border-radius:10px;border:1px solid #8c4d62;margin:12px 0}
+    .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+    .card{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+    .thumb{position:relative;aspect-ratio:16/9;background:linear-gradient(145deg,#253052,#171c34);display:grid;place-items:center;overflow:hidden}
+    .avatar{font-size:42px;font-weight:bold;color:var(--gold);letter-spacing:.04em}
+    .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    .stage-chip,.state-chip{position:static;display:inline-flex;align-items:center;gap:5px;border-radius:999px;background:#26324f;border:1px solid #4b5b7a;padding:4px 9px;font-size:12px;font-weight:bold;line-height:1.35}
+    .state-chip.live{background:#391e2c;color:var(--red);border-color:#a54859}
+    .state-chip.completed{background:#17362e;color:var(--green);border-color:#427b61}
+    .state-chip.scheduled{color:#ffecab;border-color:#796520;background:#302d28}
+    .card-body{padding:15px;display:flex;flex-direction:column;gap:11px;flex:1}
+    .chips{display:flex;gap:6px;flex-wrap:wrap}
+    .artist{font-size:21px;line-height:1.25;color:#fff;overflow-wrap:anywhere}
+    .schedule{font-weight:bold;overflow-wrap:anywhere}
+    .meta{display:flex;flex-wrap:wrap;gap:7px 13px;color:var(--muted);font-size:13px}
+    .actions{display:grid;gap:7px;margin-top:auto}
+    .actions>*{width:100%}
+    .empty{grid-column:1/-1;background:var(--deep);border:1px dashed #526079;border-radius:14px;min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:26px}
+    .empty h2{font-size:19px;color:#fff;margin-bottom:8px}
+    .empty p{color:var(--muted);font-size:15px;max-width:450px}
+    .pagination{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin:20px 0}
+    .pagination button{min-width:100px}
+    footer{padding:20px;text-align:center;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+    @media(max-width:900px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:570px){main{padding:0 14px 28px}.topbar{padding:12px 14px}.brand{font-size:15px}.top-links a,.top-links button{padding:8px 10px;font-size:13px}.cards{grid-template-columns:1fr}.hero{border-radius:14px}.tabs{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.tabs button{font-size:13px;padding:9px 5px}.toolbar{gap:10px}.player-head h2{font-size:16px}.player-head button{font-size:13px}.pagination button{min-width:85px}}
+    @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">★ STAR VOTING ARENA</a>
+    <nav class="top-links" aria-label="Navigation">
+      <a class="button" id="homeLink" href="/">Accueil</a>
+      <a class="button primary" id="voteLink" href="/?sv_live_vote=1">Voter</a>
+      <button type="button" id="language">EN</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">WORLD TALENT 2027</p>
+      <h1>LIVE ARENA</h1>
+      <p id="subtitle"></p>
+      <div class="live-summary" id="liveSummary"><span class="dot" aria-hidden="true"></span><span id="liveSummaryText"></span></div>
+    </section>
+
+    <section class="player" id="player" hidden aria-labelledby="playerTitle">
+      <div class="player-head">
+        <h2 id="playerTitle"></h2>
+        <button type="button" id="closePlayer"></button>
+      </div>
+      <div class="player-frame" id="playerFrame"></div>
+      <div class="player-fallback">
+        <p class="muted" id="playerHint"></p>
+        <a class="button" id="playerExternal" target="_blank" rel="noopener noreferrer"></a>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="tabs" id="tabs" role="group" aria-label="Prestations">
+        <button type="button" data-status="live" id="tabLive" aria-pressed="false"></button>
+        <button type="button" data-status="scheduled" id="tabUpcoming" aria-pressed="true"></button>
+        <button type="button" data-status="completed" id="tabCompleted" aria-pressed="false"></button>
+      </div>
+      <label class="stage"><span id="stageLabel"></span>
+        <select id="stageFilter"></select>
+      </label>
+    </div>
+
+    <div class="subbar">
+      <p class="muted" id="timezone"></p>
+      <button type="button" id="refresh"></button>
+    </div>
+    <p class="muted" id="lastUpdated" aria-live="polite"></p>
+    <p id="feedback" role="alert" hidden></p>
+    <div class="cards" id="cards" aria-label="Calendrier"></div>
+    <div id="pagination" class="pagination" hidden>
+      <button type="button" id="previous"></button>
+      <span class="muted" id="pageLabel"></span>
+      <button type="button" id="next"></button>
+    </div>
+  </main>
+
+  <footer>
+    <p id="footerText"></p>
+    <a href="/" id="footerLink"></a>
+  </footer>
+
+<script>
+'use strict';
+
+// Clé publique Supabase : aucune clé secrète ou service_role dans le navigateur.
+const LIVE_URL = 'https://wgvonvtranzvphggwgrk.supabase.co';
+const LIVE_PUBLIC_KEY = 'sb_publishable_lP7KDAnVEf4zfpTrNJxzfA_yLDStm20';
+const CONTEST_ID = 'ecbee923-384b-44fd-bd20-85562e3f37d3';
+const VIEW = 'live_arena_calendar_v31';
+const PAGE_SIZE = 30;
+const TIMEZONE = 'America/New_York';
+
+const I18N = {
+  fr:{
+    home:'Accueil',vote:'Voter',subtitle:'Retrouvez les prestations officielles, les scènes en direct, le calendrier et les rediffusions de WORLD TALENT 2027.',
+    live:'En direct',scheduled:'À venir',completed:'Rediffusions',stage:'Scène',allStages:'Toutes les scènes',
+    timezone:'Horaires : heure de New York',refresh:'Actualiser',previous:'Précédent',next:'Suivant',page:'Page',
+    noLiveCount:'Aucune scène en direct',liveUnavailable:'Directs : statut indisponible',liveCount:n=>n===1?'1 prestation en direct':n+' prestations en direct',
+    loading:'Chargement du calendrier…',updated:'Dernière actualisation',error:'Calendrier temporairement indisponible. Vous pouvez réessayer.',
+    emptyLive:'Aucun direct en cours',emptyLiveText:'Les artistes apparaîtront ici lorsque leur diffusion officielle sera signalée en direct.',
+    emptyUpcoming:'Aucune prestation programmée',emptyUpcomingText:'Le calendrier sera publié à mesure que les artistes seront approuvés et programmés.',
+    emptyCompleted:'Aucune prestation terminée',emptyCompletedText:'Les rediffusions disponibles apparaîtront après les prestations.',
+    missed:'Horaire passé — statut à confirmer',finished:'Terminée',group:'Groupe',round:'Tour',duration:'Durée',
+    artist:'Artiste',openOn:p=>'Ouvrir sur '+p,watchHere:'Regarder sur le site',watchReplay:'Regarder la rediffusion',
+    soon:'Le lien de diffusion n’a pas encore été publié.',noReplay:'Rediffusion non publiée.',voteArtist:'Voir / voter pour cet artiste',
+    footer:'Les vidéos sont diffusées sur les plateformes officielles. Les votes payants se font uniquement sur STAR VOTING ARENA, pendant les périodes ouvertes.',
+    footerLink:'Retour au site officiel',close:'Fermer',playerHint:'Si la vidéo ne se charge pas ou si l’intégration est désactivée, utilisez le lien officiel.',
+    playerTitle:n=>'Prestation — '+n,invalidDate:'Horaire à confirmer',nav:'Navigation',calendar:'Calendrier',
+    filter:'Filtrer par scène'
+  },
+  en:{
+    home:'Home',vote:'Vote',subtitle:'Follow official WORLD TALENT 2027 performances, live stages, the schedule and available replays.',
+    live:'Live now',scheduled:'Upcoming',completed:'Replays',stage:'Stage',allStages:'All stages',
+    timezone:'Schedule: New York time',refresh:'Refresh',previous:'Previous',next:'Next',page:'Page',
+    noLiveCount:'No stages live right now',liveUnavailable:'Live status unavailable',liveCount:n=>n===1?'1 live performance':n+' live performances',
+    loading:'Loading schedule…',updated:'Last updated',error:'The schedule is temporarily unavailable. Please try again.',
+    emptyLive:'No live performances right now',emptyLiveText:'Artists will appear here when their official broadcast is marked as live.',
+    emptyUpcoming:'No performances scheduled',emptyUpcomingText:'The schedule will be published as artists are approved and assigned a slot.',
+    emptyCompleted:'No completed performances',emptyCompletedText:'Available replays will appear after performances finish.',
+    missed:'Start time passed — status pending',finished:'Completed',group:'Group',round:'Round',duration:'Duration',
+    artist:'Artist',openOn:p=>'Open on '+p,watchHere:'Watch on the site',watchReplay:'Watch replay',
+    soon:'The broadcast link has not been published yet.',noReplay:'Replay not published.',voteArtist:'View / vote for this artist',
+    footer:'Videos are broadcast on official platforms. Paid votes take place exclusively on STAR VOTING ARENA during open voting periods.',
+    footerLink:'Back to the official site',close:'Close',playerHint:'If the video cannot load or embedding is disabled, use the official link.',
+    playerTitle:n=>'Performance — '+n,invalidDate:'Time to be confirmed',nav:'Navigation',calendar:'Schedule',
+    filter:'Filter by stage'
+  }
+};
+
+let lang='fr';
+try{if(localStorage.getItem('sv_language')==='en')lang='en';}catch{}
+const tr=(key,...args)=>typeof I18N[lang][key]==='function'?I18N[lang][key](...args):I18N[lang][key];
+const $=id=>document.getElementById(id);
+const make=(tag,text,parent,cls)=>{
+  const n=document.createElement(tag);
+  if(text!==undefined&&text!==null)n.textContent=String(text);
+  if(cls)n.className=cls;
+  if(parent)parent.append(n);
+  return n;
+};
+
+let db=null;
+try{db=window.supabase.createClient(LIVE_URL,LIVE_PUBLIC_KEY);}catch{}
+let tab='scheduled', stage='', page=0, total=0, rows=[], liveCount=null;
+let request=0, firstLoad=true, loading=true, failed=false, lastUpdated=null, activePlayer=null;
+const officialUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function formatDate(value){
+  const d=new Date(value);
+  if(!value||!Number.isFinite(d.getTime()))return tr('invalidDate');
+  return new Intl.DateTimeFormat(lang==='fr'?'fr-FR':'en-US',{
+    dateStyle:'medium',timeStyle:'short',timeZone:TIMEZONE
+  }).format(d);
+}
+
+function httpsURL(raw){
+  if(typeof raw!=='string'||!raw.trim())return null;
+  try{
+    const u=new URL(raw.trim());
+    return u.protocol==='https:'&&!u.username&&!u.password?u:null;
+  }catch{return null;}
+}
+function isHost(host,base){return host===base||host.endsWith('.'+base);}
+function officialMedia(raw){
+  const url=httpsURL(raw);
+  if(!url||url.port)return null;
+  const host=url.hostname.toLowerCase();
+  let platform=null,videoId=null;
+  if(isHost(host,'youtube.com')||host==='youtu.be'||isHost(host,'youtube-nocookie.com')){
+    platform='YouTube';
+    if(host==='youtu.be')videoId=url.pathname.split('/').filter(Boolean)[0];
+    else if(url.pathname==='/watch')videoId=url.searchParams.get('v');
+    else {
+      const match=url.pathname.match(/^\/(?:live|embed|shorts)\/([A-Za-z0-9_-]+)\/?$/);
+      videoId=match?.[1]||null;
+    }
+    if(!/^[A-Za-z0-9_-]{11}$/.test(videoId||''))videoId=null;
+  }else if(isHost(host,'tiktok.com'))platform='TikTok';
+  else if(isHost(host,'instagram.com'))platform='Instagram';
+  if(!platform)return null;
+  return {url:url.href,platform,videoId};
+}
+
+function makeLink(parent,text,url,primary=false,external=false){
+  const a=make('a',text,parent,'button'+(primary?' primary':''));
+  a.href=url;
+  if(external){a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';}
+  return a;
+}
+function makeButton(parent,text,fn){
+  const b=make('button',text,parent);b.type='button';b.onclick=fn;return b;
+}
+function initials(name){
+  return String(name||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(x=>Array.from(x)[0]||'').join('').toUpperCase()||'★';
+}
+function positive(value){return Number.isInteger(value)&&value>0;}
+
+function renderHeader(){
+  document.documentElement.lang=lang;
+  $('homeLink').textContent=tr('home');
+  $('voteLink').textContent=tr('vote');
+  $('language').textContent=lang==='fr'?'EN':'FR';
+  $('language').setAttribute('aria-label',lang==='fr'?'English':'Français');
+  $('subtitle').textContent=tr('subtitle');
+  $('tabLive').textContent=tr('live');
+  $('tabUpcoming').textContent=tr('scheduled');
+  $('tabCompleted').textContent=tr('completed');
+  $('stageLabel').textContent=tr('stage')+' :';
+  $('stageFilter').setAttribute('aria-label',tr('filter'));
+  const options=[new Option(tr('allStages'),'')];
+  for(let i=1;i<=10;i++)options.push(new Option(tr('stage')+' '+i,String(i)));
+  $('stageFilter').replaceChildren(...options);
+  $('stageFilter').value=stage;
+  $('timezone').textContent=tr('timezone');
+  $('refresh').textContent=tr('refresh');
+  $('previous').textContent=tr('previous');
+  $('next').textContent=tr('next');
+  $('footerText').textContent=tr('footer');
+  $('footerLink').textContent=tr('footerLink');
+  $('closePlayer').textContent=tr('close');
+  $('playerHint').textContent=tr('playerHint');
+  $('tabs').setAttribute('aria-label',tr('calendar'));
+  $('cards').setAttribute('aria-label',tr('calendar'));
+  document.querySelector('nav').setAttribute('aria-label',tr('nav'));
+  if(activePlayer)renderPlayerText();
+  renderMeta();
+}
+
+function renderMeta(){
+  for(const b of document.querySelectorAll('#tabs [data-status]'))b.setAttribute('aria-pressed',String(b.dataset.status===tab));
+  $('liveSummary').classList.toggle('active',Number(liveCount)>0);
+  $('liveSummaryText').textContent=liveCount===null?tr('liveUnavailable'):liveCount>0?tr('liveCount',liveCount):tr('noLiveCount');
+  $('lastUpdated').textContent=loading?tr('loading'):lastUpdated?tr('updated')+' : '+formatDate(lastUpdated):'';
+  $('refresh').disabled=loading;
+  $('feedback').hidden=!failed;
+  $('feedback').textContent=failed?tr('error'):'';
+  const pages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+  $('pagination').hidden=loading||failed||pages<=1;
+  $('previous').disabled=page===0||loading;
+  $('next').disabled=page+1>=pages||loading;
+  $('pageLabel').textContent=tr('page')+' '+(page+1)+' / '+pages;
+}
+
+function renderEmpty(parent,title,description){
+  const empty=make('section',null,parent,'empty');
+  make('h2',title,empty);make('p',description,empty);
+}
+
+function renderCard(parent,row){
+  const card=make('article',null,parent,'card');
+  const thumb=make('div',null,card,'thumb');
+  const name=row.artist_name||tr('artist');
+  make('span',initials(name),thumb,'avatar').setAttribute('aria-hidden','true');
+  const photo=httpsURL(row.photo_url);
+  if(photo){
+    const img=make('img',null,thumb);
+    img.alt=name;img.loading='lazy';img.referrerPolicy='no-referrer';
+    img.onerror=()=>img.remove();img.src=photo.href;
+  }
+  const body=make('div',null,card,'card-body');
+  const chips=make('div',null,body,'chips');
+  const state=row.status==='live'?'live':row.status==='completed'?'completed':'scheduled';
+  const stateText=state==='completed'?tr('finished'):tr(state);
+  make('span',stateText,chips,'state-chip '+state);
+  if(positive(row.stage_number))make('span',tr('stage')+' '+row.stage_number,chips,'stage-chip');
+  make('h2',name,body,'artist');
+  make('p',formatDate(row.scheduled_at),body,'schedule');
+  const meta=make('div',null,body,'meta');
+  if(positive(row.group_number))make('span',tr('group')+' '+row.group_number,meta);
+  if(positive(row.round_number))make('span',tr('round')+' '+row.round_number,meta);
+  if(positive(row.duration_minutes))make('span',tr('duration')+' : '+row.duration_minutes+' min',meta);
+  const media=officialMedia(state==='completed'?row.replay_url:row.live_url);
+  const platform=media?.platform||String(row.platform||'').trim();
+  if(platform)make('span',platform,meta);
+  if(state==='scheduled'&&Date.parse(row.scheduled_at)<Date.now())make('p',tr('missed'),body,'muted');
+  const actions=make('div',null,body,'actions');
+  if(media){
+    if(media.videoId&&state!=='scheduled'){
+      makeButton(actions,state==='completed'?tr('watchReplay'):tr('watchHere'),()=>openPlayer(row,media));
+    }
+    makeLink(actions,tr('openOn',media.platform),media.url,false,true);
+  }else{
+    make('p',state==='completed'?tr('noReplay'):tr('soon'),actions,'muted');
+  }
+  if(officialUuid.test(String(row.candidate_id||''))){
+    makeLink(actions,tr('voteArtist'),'/?sv_live_artist='+encodeURIComponent(row.candidate_id),true);
+  }
+}
+
+function renderList(){
+  const parent=$('cards');
+  parent.replaceChildren();
+  if(!rows.length){
+    if(loading){renderEmpty(parent,tr('loading'),'');return;}
+    if(failed){renderEmpty(parent,tr('error'),'');return;}
+    if(tab==='live')renderEmpty(parent,tr('emptyLive'),tr('emptyLiveText'));
+    else if(tab==='completed')renderEmpty(parent,tr('emptyCompleted'),tr('emptyCompletedText'));
+    else renderEmpty(parent,tr('emptyUpcoming'),tr('emptyUpcomingText'));
+    return;
+  }
+  for(const row of rows)renderCard(parent,row);
+}
+
+function renderPlayerText(){
+  if(!activePlayer)return;
+  $('playerTitle').textContent=tr('playerTitle',activePlayer.row.artist_name||tr('artist'));
+  $('playerExternal').textContent=tr('openOn',activePlayer.media.platform);
+  $('playerExternal').href=activePlayer.media.url;
+}
+function openPlayer(row,media){
+  if(!media.videoId||media.platform!=='YouTube')return;
+  activePlayer={row,media};
+  const iframe=document.createElement('iframe');
+  iframe.title=tr('playerTitle',row.artist_name||tr('artist'));
+  iframe.src='https://www.youtube-nocookie.com/embed/'+media.videoId;
+  iframe.allow='encrypted-media; picture-in-picture; fullscreen';
+  iframe.allowFullscreen=true;
+  iframe.referrerPolicy='strict-origin-when-cross-origin';
+  $('playerFrame').replaceChildren(iframe);
+  $('player').hidden=false;renderPlayerText();
+  $('player').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+}
+function closePlayer(){
+  $('playerFrame').replaceChildren();
+  $('player').hidden=true;
+  activePlayer=null;
+}
+
+function withTimeout(promise,ms=15000){
+  let timer;
+  const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Request timeout')),ms);});
+  return Promise.race([promise,timeout]).finally(()=>clearTimeout(timer));
+}
+
+async function refreshSchedule(){
+  const seq=++request;
+  const currentTab=tab,currentStage=stage,currentPage=page;
+  loading=true;failed=false;renderMeta();
+  if(!rows.length)renderList();
+  try{
+    if(!db)throw Error('Supabase unavailable');
+    let list=db.from(VIEW).select('id,candidate_id,artist_name,photo_url,platform,live_url,replay_url,scheduled_at,duration_minutes,group_number,stage_number,round_number,status',{count:'exact'})
+      .eq('contest_id',CONTEST_ID).eq('status',currentTab);
+    if(currentStage)list=list.eq('stage_number',Number(currentStage));
+    list=list.order('scheduled_at',{ascending:currentTab!=='completed'}).order('stage_number',{ascending:true}).order('id',{ascending:true})
+      .range(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE-1);
+    const countLive=currentTab==='live'&&!currentStage?Promise.resolve(null):
+      db.from(VIEW).select('id',{count:'exact',head:true}).eq('contest_id',CONTEST_ID).eq('status','live');
+    const [result,liveResult]=await withTimeout(Promise.all([list,countLive]));
+    if(seq!==request)return;
+    if(result.error)throw result.error;
+    const count=result.count??(result.data||[]).length;
+    if(liveResult===null)liveCount=count;
+    else liveCount=liveResult.error?null:(liveResult.count??0);
+    if(firstLoad){
+      firstLoad=false;
+      if(currentTab==='scheduled'&&liveCount>0&&!currentStage){
+        tab='live';page=0;rows=[];total=0;
+        return refreshSchedule();
+      }
+    }
+    total=count;
+    if(currentPage>0&&currentPage>=Math.max(1,Math.ceil(total/PAGE_SIZE))){
+      page=Math.max(0,Math.ceil(total/PAGE_SIZE)-1);rows=[];
+      return refreshSchedule();
+    }
+    rows=result.data||[];
+    lastUpdated=new Date().toISOString();
+    loading=false;failed=false;
+  }catch(e){
+    if(seq!==request)return;
+    console.warn('LIVE calendar:',e?.message||String(e));
+    loading=false;failed=true;liveCount=null;
+    rows=[];total=0;
+  }
+  if(seq===request){renderMeta();renderList();}
+}
+
+function changeView(nextTab,nextStage,nextPage){
+  firstLoad=false;
+  tab=nextTab;stage=nextStage;page=nextPage;rows=[];total=0;lastUpdated=null;
+  refreshSchedule();
+}
+
+$('tabs').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-status]');
+  if(button&&button.dataset.status!==tab)changeView(button.dataset.status,stage,0);
+});
+$('stageFilter').addEventListener('change',event=>changeView(tab,event.target.value,0));
+$('previous').onclick=()=>{if(page>0)changeView(tab,stage,page-1);};
+$('next').onclick=()=>{if((page+1)*PAGE_SIZE<total)changeView(tab,stage,page+1);};
+$('refresh').onclick=refreshSchedule;
+$('closePlayer').onclick=closePlayer;
+$('language').onclick=()=>{
+  lang=lang==='fr'?'en':'fr';
+  try{localStorage.setItem('sv_language',lang);}catch{}
+  renderHeader();renderList();
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!loading)refreshSchedule();});
+setInterval(()=>{if(!document.hidden&&!loading)refreshSchedule();},30000);
+renderHeader();refreshSchedule();
+</script>
+</body>
+</html>
