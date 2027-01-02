@@ -92,6 +92,19 @@ a:focus-visible{outline:3px solid #7cc2ff;outline-offset:3px}
 .world-calendar div{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-bottom:1px solid #46516b;padding:9px 0}
 .world-calendar div:last-child{border:0}
 .world-calendar span:last-child{text-align:right;color:var(--gold)}
+button.live-nav {
+  background: #b91c1c;
+  color: #ffffff;
+  border: 1px solid #ff5252;
+  font-weight: 800;
+  box-shadow: 0 0 12px rgba(255,40,40,.25);
+}
+button.live-nav:hover:not(:disabled) {
+  background: #dc2626;
+}
+button.live-nav:active:not(:disabled) {
+  transform: scale(.97);
+}
 </style>
 </head>
 <body>
@@ -101,6 +114,7 @@ a:focus-visible{outline:3px solid #7cc2ff;outline-offset:3px}
   <button id="navContests" data-page="contests">Concours</button>
   <button id="navCandidates" data-page="candidates">Candidats</button>
   <button id="navResults" data-page="results">Résultats</button>
+  <button id="navLive" class="live-nav" type="button">🔴 LIVE ARENA</button>
   <button id="navRegister" data-page="register">S'inscrire</button>
   <button id="languageButton" class="secondary">FR / EN</button>
 </nav>
@@ -696,6 +710,8 @@ function setNav() {
       $(id).removeAttribute('aria-current');
     }
   });
+  $('navLive').setAttribute('aria-label',
+    lang==='fr'?'Ouvrir LIVE ARENA':'Open LIVE ARENA');
   $('languageButton').setAttribute('aria-label',
     lang==='fr'?'Switch to English':'Passer en français');
   setLegalLabels();
@@ -754,6 +770,13 @@ $('languageButton').onclick=()=>{
   try{localStorage.setItem('sv_language',lang);}catch{}
   show(page);
 };
+function openLiveArena() {
+  if(!leaveForm())return;
+  try{localStorage.setItem('sv_language',lang);}catch{}
+  window.location.href='./live.html';
+}
+$('navLive').onclick=openLiveArena;
+
 function renderWorldTalent(parent){
   const fr=lang==='fr';
   const p=card(parent);
@@ -791,6 +814,10 @@ function renderWorldTalent(parent){
   node('p',fr?'Pour le chant, la musique, la danse et le théâtre, une vidéo de 1 à 3 minutes est obligatoire. Pour les autres disciplines, présentez une vidéo de 1 à 3 minutes ou 1 à 5 photos de vos œuvres. Les candidatures sont examinées avant publication. Consultez le calendrier et les concours ouverts pour connaître les inscriptions et votes disponibles.':'Singing, music, dance and theater require a 1–3 minute video. For other disciplines, submit a 1–3 minute video or 1–5 photos of your artwork. Applications are reviewed before publication. Check the schedule and open contests for registration and voting availability.',p,'notice');
   const actions=node('div',null,p,'actions');
   button(actions,tr('openContests'),()=>navigate('contests'));
+  const liveBtn=button(actions,
+    fr?'🔴 Voir les prestations LIVE':'🔴 Watch LIVE performances',
+    openLiveArena);
+  liveBtn.classList.add('live-nav');
 }
 
 function renderHome(parent) {
@@ -854,7 +881,6 @@ function renderHome(parent) {
       if (!updateCountdown()) clearInterval(timer);
     }, 1000);
   }
-
 
   renderWorldTalent(parent);
   const p=card(parent);
