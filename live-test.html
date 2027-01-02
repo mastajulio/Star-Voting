@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="google" content="notranslate">
+<title>Test technique — STAR VOTING</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d20;color:white;font:16px/1.5 Arial,sans-serif}
+main{max-width:780px;margin:auto;padding:24px 16px}
+h1,h2,a{color:#ffd43b}
+.card,.player{background:#151d35;border:1px solid #796520;padding:18px;border-radius:14px;margin:18px 0}
+label,input,button{display:block;width:100%}
+input,button,a.button{font:inherit;border-radius:9px;padding:12px;min-height:44px}
+input{margin:8px 0 14px;border:1px solid #607390;color:#fff;background:#080d20}
+button,a.button{background:#ffd43b;color:#080d20;font-weight:bold;border:0;text-decoration:none;text-align:center;cursor:pointer}
+a.button{display:block;margin-top:12px}
+.player-head h2{margin-top:0}
+.player-frame{aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+.player-frame iframe{width:100%;height:100%;display:block;border:0}
+.muted{color:#c1c8d9}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<p class="muted">STAR VOTING ARENA — DIAGNOSTIC TEMPORAIRE</p>
+<h1>Test vidéo LIVE</h1>
+<p>Ce test est indépendant du concours officiel. Aucun vote, aucune inscription et aucune programmation ne sont enregistrés.</p>
+<form class="card" id="form">
+<label for="url">Lien d’une vidéo ou d’un direct que vous êtes autorisé à utiliser</label>
+<input id="url" type="url" required placeholder="https://…" autocomplete="off">
+<button type="submit">Tester la diffusion</button>
+</form>
+<p id="feedback" role="status" aria-live="polite"></p>
+<a id="external" class="button" target="_blank" rel="noopener noreferrer" hidden></a>
+<section class="player" id="player" hidden>
+<div class="player-head"><h2 id="playerTitle"></h2></div>
+<div class="player-frame" id="playerFrame"></div>
+<p class="muted">Si le lecteur refuse la vidéo, ouvrez-la via le lien officiel. La lecture doit être confirmée manuellement.</p>
+<a class="button" id="playerExternal" target="_blank" rel="noopener noreferrer"></a>
+<button id="closePlayer" type="button" style="margin-top:12px">Fermer le lecteur</button>
+</section>
+<p><a href="/live.html">Retour à LIVE ARENA</a></p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let activePlayer=null;
+const tr=(key,value)=>({playerTitle:'Test de diffusion — '+value,openOn:'Ouvrir sur '+value,artist:'Artiste'})[key];
+function httpsURL(raw){
+  if(typeof raw!=='string'||!raw.trim())return null;
+  try{
+    const u=new URL(raw.trim());
+    return u.protocol==='https:'&&!u.username&&!u.password?u:null;
+  }catch{return null;}
+}
+function isHost(host,base){return host===base||host.endsWith('.'+base);}
+function officialMedia(raw){
+  const url=httpsURL(raw);
+  if(!url||url.port)return null;
+  const host=url.hostname.toLowerCase();
+  let platform=null,videoId=null;
+  if(isHost(host,'youtube.com')||host==='youtu.be'||isHost(host,'youtube-nocookie.com')){
+    platform='YouTube';
+    if(host==='youtu.be')videoId=url.pathname.split('/').filter(Boolean)[0];
+    else if(url.pathname==='/watch')videoId=url.searchParams.get('v');
+    else {
+      const match=url.pathname.match(/^\/(?:live|embed|shorts)\/([A-Za-z0-9_-]+)\/?$/);
+      videoId=match?.[1]||null;
+    }
+    if(!/^[A-Za-z0-9_-]{11}$/.test(videoId||''))videoId=null;
+  }else if(isHost(host,'tiktok.com'))platform='TikTok';
+  else if(isHost(host,'instagram.com'))platform='Instagram';
+  if(!platform)return null;
+  return {url:url.href,platform,videoId};
+}
+
+
+function renderPlayerText(){
+  if(!activePlayer)return;
+  $('playerTitle').textContent=tr('playerTitle',activePlayer.row.artist_name||tr('artist'));
+  $('playerExternal').textContent=tr('openOn',activePlayer.media.platform);
+  $('playerExternal').href=activePlayer.media.url;
+}
+function openPlayer(row,media){
+  if(!media.videoId||media.platform!=='YouTube')return;
+  activePlayer={row,media};
+  const iframe=document.createElement('iframe');
+  iframe.title=tr('playerTitle',row.artist_name||tr('artist'));
+  iframe.src='https://www.youtube-nocookie.com/embed/'+media.videoId;
+  iframe.allow='encrypted-media; picture-in-picture; fullscreen';
+  iframe.allowFullscreen=true;
+  iframe.referrerPolicy='strict-origin-when-cross-origin';
+  $('playerFrame').replaceChildren(iframe);
+  $('player').hidden=false;renderPlayerText();
+  $('player').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+}
+function closePlayer(){
+  $('playerFrame').replaceChildren();
+  $('player').hidden=true;
+  activePlayer=null;
+}
+
+
+$('closePlayer').onclick=closePlayer;
+$('form').onsubmit=e=>{
+ e.preventDefault();closePlayer();
+ $('external').hidden=true;$('external').removeAttribute('href');
+ const media=officialMedia($('url').value);
+ if(!media){$('feedback').textContent='Indiquez un lien HTTPS officiel YouTube, TikTok ou Instagram.';return;}
+ if(media.platform==='YouTube'&&media.videoId){
+   $('feedback').textContent='Lecteur YouTube chargé. Lancez la lecture pour confirmer la diffusion.';
+   openPlayer({artist_name:'YouTube'},media);
+ }else{
+   $('feedback').textContent=media.platform==='YouTube'
+    ?'Ce lien ne contient pas un identifiant de vidéo reconnu. Essayez un lien vidéo ou LIVE direct.'
+    :'Pour '+media.platform+', le test ouvre la diffusion sur sa plateforme officielle.';
+   $('external').textContent='Ouvrir sur '+media.platform;
+   $('external').href=media.url;$('external').hidden=false;
+ }
+};
+</script>
+</body>
+</html>
