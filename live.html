@@ -34,7 +34,7 @@
     .live-summary.active .dot{background:#f87171;box-shadow:0 0 0 4px #f8717122}
     .voting-status{margin-top:12px;font-size:14px;font-weight:bold}
     .hero .voting-status.open{color:var(--green)}
-    .hero .voting-status.closed{color:#ffecab}
+    .hero .voting-status.closed,.hero .voting-status.unpublished{color:#ffecab}
     .player{background:var(--panel);padding:16px;border:1px solid #796520;border-radius:14px;margin-bottom:24px}
     .player-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
     .player-head h2{color:var(--gold);font-size:19px;overflow-wrap:anywhere}
@@ -166,6 +166,7 @@ const I18N = {
     voteLoading:'Vérification de l’ouverture des votes…',
     voteOpen:'Votes ouverts pour le concours. L’éligibilité de chaque artiste est à vérifier sur la page officielle.',
     voteClosed:'Votes fermés pour le concours.',
+    voteUnpublished:'Les votes ne sont pas accessibles au public pour le moment.',
     voteUnknown:'Statut des votes indisponible. Réessayez dans quelques instants.',
     footer:'Les vidéos sont diffusées sur les plateformes officielles. Les votes payants se font uniquement sur STAR VOTING ARENA, pendant les périodes ouvertes.',
     footerLink:'Retour au site officiel',close:'Fermer',playerHint:'Si la vidéo ne se charge pas ou si l’intégration est désactivée, utilisez le lien officiel.',
@@ -187,6 +188,7 @@ const I18N = {
     voteLoading:'Checking voting status…',
     voteOpen:'Contest voting is open. Check each artist’s eligibility on the official voting page.',
     voteClosed:'Contest voting is closed.',
+    voteUnpublished:'Voting is not currently available to the public.',
     voteUnknown:'Voting status unavailable. Please try again shortly.',
     footer:'Videos are broadcast on official platforms. Paid votes take place exclusively on STAR VOTING ARENA during open voting periods.',
     footerLink:'Back to the official site',close:'Close',playerHint:'If the video cannot load or embedding is disabled, use the official link.',
@@ -300,7 +302,7 @@ function renderVotingStatus(){
   $('voteLink').hidden=!open;
   const status=$('votingStatus');
   status.className='voting-status '+voteStatus;
-  status.textContent=tr({loading:'voteLoading',open:'voteOpen',closed:'voteClosed',unknown:'voteUnknown'}[voteStatus]);
+  status.textContent=tr({loading:'voteLoading',open:'voteOpen',closed:'voteClosed',unpublished:'voteUnpublished',unknown:'voteUnknown'}[voteStatus]);
 }
 function renderMeta(){
   renderVotingStatus();
@@ -418,7 +420,10 @@ async function fetchVotingStatus(){
     const result=await withTimeout(db.rpc('star_voting_contest_directory'));
     if(result.error||!Array.isArray(result.data))return 'unknown';
     const contest=result.data.find(c=>String(c.id).toLowerCase()===CONTEST_ID);
-    if(!contest||typeof contest.voting_open!=='boolean')return 'unknown';
+    // Le concours peut être absent de l'annuaire avant sa publication.
+    // Une absence de statut public n'est pas une preuve d'une panne réseau.
+    if(!contest||contest.voting_open==null)return 'unpublished';
+    if(typeof contest.voting_open!=='boolean')return 'unknown';
     return contest.voting_open===true&&contest.registration_available!==true?'open':'closed';
   }catch{return 'unknown';}
 }
