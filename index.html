@@ -105,6 +105,7 @@ button.live-nav:hover:not(:disabled) {
 button.live-nav:active:not(:disabled) {
   transform: scale(.97);
 }
+.live-candidate-target{border:2px solid var(--gold);box-shadow:0 0 0 3px rgba(255,212,59,.16);scroll-margin-top:16px}
 </style>
 </head>
 <body>
@@ -160,6 +161,8 @@ try {
 document.documentElement.lang = lang;
 
 let page = 'home', requestId = 0;
+let liveArtistRequested = '';
+const LIVE_ARTIST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let refreshingResults = false, submitting = false, voting = false;
 let registerContest = '', registrationComplete = false, registrationWarning = false;
 let registrationHadPhoto = false, registrationMediaWarning = false;
@@ -177,6 +180,8 @@ const T = {
   loading:'Chargement…',
   emptyContests:'Aucun concours ouvert actuellement.',
   emptyCandidates:'Aucun candidat approuvé dans les concours ouverts.',
+  liveArtistUnavailable:'Cet artiste n’est pas disponible pour le vote actuellement. Consultez les autres candidats ou revenez pendant une période de vote ouverte.',
+  liveArtistSelected:'Artiste sélectionné depuis LIVE ARENA',
   emptyResults:'Aucun résultat publié actuellement.',
   perVote:' / vote',
   contest:'Concours',
@@ -270,6 +275,8 @@ const T = {
   loading:'Loading…',
   emptyContests:'No contests are currently open.',
   emptyCandidates:'No approved candidates in open contests.',
+  liveArtistUnavailable:'This artist is not currently available for voting. Browse other candidates or return during an open voting period.',
+  liveArtistSelected:'Artist selected from LIVE ARENA',
   emptyResults:'No published results yet.',
   perVote:' per vote',
   contest:'Contest',
@@ -940,6 +947,13 @@ function renderCandidates(parent,rows,contests,artists=[]) {
   const artistById=new Map(artists.map(a=>[String(a.candidate_id),a]));
   const active=new Map(contests.map(c=>[String(c.id),c]));
   const visible=rows.filter(c=>active.has(String(c.contest_id)));
+  const requested=liveArtistRequested;
+  const selected=requested?visible.find(c=>String(c.id).toLowerCase()===requested):null;
+  if(requested&&!selected)node('p',tr('liveArtistUnavailable'),parent,'notice');
+  if(selected){
+    visible.splice(visible.indexOf(selected),1);
+    visible.unshift(selected);
+  }
   if(!visible.length){
     card(parent,tr('emptyCandidates'));
     return;
@@ -951,7 +965,18 @@ function renderCandidates(parent,rows,contests,artists=[]) {
     const c=active.get(String(row.contest_id));
     const p=card(grid);
     photo(p,row.photo_url,row.name);
-    node('h2',row.name,p);
+    const candidateHeading=node('h2',row.name,p);
+    if(selected===row){
+      p.classList.add('live-candidate-target');
+      candidateHeading.tabIndex=-1;
+      node('p',tr('liveArtistSelected'),p,'notice');
+      requestAnimationFrame(()=>{
+        if(page==='candidates'&&p.isConnected){
+          candidateHeading.focus({preventScroll:true});
+          p.scrollIntoView({block:'start',behavior:'auto'});
+        }
+      });
+    }
     node('p',c.name,p,'muted');
     renderArtistProfile(p,artistById.get(String(row.id)));
     node('p',money(c.vote_price,c.currency)+tr('perVote'),p,'price');
@@ -1323,6 +1348,7 @@ function renderRegister(parent,contests){
   };
 }
 async function show(p){
+  if(p!=='candidates')liveArtistRequested='';
   page=p;
   const id=++requestId;
   setNav();
@@ -1425,6 +1451,13 @@ async function initializePayment(){
       controls.forEach(el=>el.disabled=false);
     }
   }else{
+    // Deep links from LIVE ARENA never initiate a payment.
+    const artist=params.get('sv_live_artist');
+    if(!payment&&(params.get('sv_live_vote')==='1'||LIVE_ARTIST_UUID.test(artist||''))){
+      liveArtistRequested=LIVE_ARTIST_UUID.test(artist||'')?artist.toLowerCase():'';
+      await show('candidates');
+      return;
+    }
     await show('home');
     if(payment==='cancel'){
       status(tr('cancelled'));
