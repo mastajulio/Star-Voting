@@ -822,5 +822,178 @@ db.auth.onAuthStateChange(event => {
   finally { $('loginButton').disabled = false; }
 })();
 </script>
+  <script>
+(() => {
+  const dashboard = $('dashboard');
+  const anchor = $('wt-content');
+
+  if (!anchor || !dashboard || $('live-alerts-v31')) return;
+
+  const panel = el('article', null, null);
+  panel.id = 'live-alerts-v31';
+  panel.hidden = true;
+  anchor.before(panel);
+
+  el('h3', 'Alertes LIVE', panel);
+
+  const status = el('p', '', panel);
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+
+  const details = el('div', null, panel);
+
+  const labels = {
+    schedule_blocked: 'Programmation impossible',
+    missing_schedule_at_closure: 'Planning incomplet à la clôture',
+    manual_schedule_required: 'Programmation manuelle requise',
+    scheduler_busy: 'Planificateur occupé',
+    invalid_calendar: 'Calendrier incompatible',
+    missing_settings: 'Paramètres LIVE manquants',
+    invalid_eligible_artists: 'Liste des artistes incompatible',
+    engine_disabled: 'Moteur désactivé'
+  };
+
+  let ticket = 0;
+  let pending = null;
+  let displayedGeneration = -1;
+
+  function clearAlerts() {
+    ticket++;
+    pending = null;
+    displayedGeneration = -1;
+    panel.hidden = true;
+    status.textContent = '';
+    details.replaceChildren();
+  }
+
+  async function refreshAlerts() {
+
+    if (!authorized || dashboard.hidden) {
+      clearAlerts();
+      return;
+    }
+
+    const g = generation;
+
+    if (pending === g) return;
+
+    pending = g;
+    const n = ++ticket;
+
+    if (displayedGeneration !== g) {
+      displayedGeneration = g;
+      status.textContent = 'Chargement des alertes…';
+      status.style.color = '';
+      panel.style.borderColor = '';
+      details.replaceChildren();
+    }
+
+    panel.hidden = false;
+
+    const current = () =>
+      authorized && !dashboard.hidden &&
+      generation === g && ticket === n;
+
+    try {
+
+      const { data, error } = await db
+        .from('admin_live_alerts_v31')
+        .select('details,last_seen_at')
+        .eq('contest_id', WT_ID)
+        .is('resolved_at', null)
+        .maybeSingle();
+
+      if (!current()) return;
+      if (error) throw error;
+
+      details.replaceChildren();
+
+      if (!data) {
+        panel.style.borderColor = '#54a66c';
+        status.style.color = '#a7f3c0';
+        status.textContent = 'Aucune alerte LIVE active.';
+        return;
+      }
+
+      const live = data.details?.live || {};
+
+      panel.style.borderColor = '#fca5a5';
+      status.style.color = '#fecaca';
+
+      status.textContent =
+        labels[live.status] ||
+        'Intervention administrateur nécessaire';
+
+      const number = v =>
+        typeof v === 'number' && Number.isFinite(v);
+
+      if (number(live.missing))
+        el('p', 'Artistes à programmer : ' +
+          live.missing, details);
+
+      if (number(live.capacity))
+        el('p', 'Places disponibles : ' +
+          live.capacity, details);
+
+      if (number(live.missing) && number(live.capacity))
+        el('p', 'Places manquantes : ' +
+          Math.max(0, live.missing - live.capacity),
+          details);
+
+      if (number(live.conflicts))
+        el('p', 'Conflits horaires : ' +
+          live.conflicts, details);
+
+      el('p', 'Dernier signal : ' +
+        wtDate(data.last_seen_at), details)
+        .className = 'hint';
+
+    } catch (e) {
+
+      if (!current()) return;
+
+      panel.style.borderColor = '#fca5a5';
+      status.style.color = '#fecaca';
+      status.textContent =
+        'Lecture des alertes impossible.';
+
+      details.replaceChildren();
+
+      el('p', e.message || String(e), details)
+        .className = 'hint';
+
+    } finally {
+
+      if (ticket === n) pending = null;
+
+    }
+  }
+
+  new MutationObserver(refreshAlerts)
+    .observe(dashboard, {
+      attributes: true,
+      attributeFilter: ['hidden']
+    });
+
+  $('refreshWT').addEventListener(
+    'click', refreshAlerts
+  );
+
+  $('refresh').addEventListener(
+    'click', refreshAlerts
+  );
+
+  setInterval(() => {
+    if (!document.hidden) refreshAlerts();
+  }, 15000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshAlerts();
+  });
+
+  refreshAlerts();
+
+})();
+</script>
 </body>
 </html>
